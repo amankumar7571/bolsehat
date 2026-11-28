@@ -1,0 +1,29 @@
+name: docker-compose check
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  docker-compose-up:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start with docker compose
+        run: docker compose up -d --build
+      - name: Wait for the app to respond
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8080/ | grep -q "बोलसेहत"; then
+              echo "App is up on localhost:8080"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "App did not respond on localhost:8080"
+          docker compose logs
+          exit 1
+      - name: Stop the app
+        if: always()
+        run: docker compose down
