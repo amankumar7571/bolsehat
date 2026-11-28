@@ -12,6 +12,10 @@ dist
 dist-ssr
 *.local
 
+# Secrets — never commit any .env file (this app needs no keys at all).
+.env
+.env.*
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
