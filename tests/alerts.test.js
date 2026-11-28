@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { alertDisplayText } from '../src/lib/i18n.js'
 import { isValidAlerts } from '../src/lib/storage.js'
+import { weeklyAckSummary } from '../src/lib/alerts.js'
 
 const SEED_BP = { id: 'bp', name: 'बीपी की गोली', time: '08:00', note: 'सुबह' }
 const USER_MED = { id: 'u1', name: 'Crocin', time: '09:00', note: '' }
@@ -151,4 +152,69 @@ test('isValidAlerts accepts the optional i18n field and rejects malformed ones',
   assert.equal(isValidAlerts([{ ...base, i18n: { key: 'missedAlert', vars: [] } }]), false)
   assert.equal(isValidAlerts([{ ...base, i18n: 'missedAlert' }]), false)
   assert.equal(isValidAlerts([{ ...base, i18n: { vars: {} } }]), false)
+})
+
+test('weeklyAckSummary returns null for empty list', () => {
+  assert.equal(weeklyAckSummary([], new Date()), null)
+})
+
+test('weeklyAckSummary returns null when only pending alerts exist in the window', () => {
+  const now = new Date('2025-01-01T12:00:00Z')
+  const alerts = [{ id: 1, status: 'pending', createdAt: now.toISOString() }]
+  assert.equal(weeklyAckSummary(alerts, now), null)
+})
+
+test('weeklyAckSummary ignores legacy HH:MM acknowledgement timestamps', () => {
+  const now = new Date('2025-01-01T12:00:00Z')
+  const alerts = [{ id: 1, status: 'acknowledged', createdAt: now.toISOString(), acknowledgedAt: '14:35' }]
+  assert.equal(weeklyAckSummary(alerts, now), null)
+})
+
+test('weeklyAckSummary counts an alert acknowledged 5 minutes after creation', () => {
+  const now = new Date('2025-01-01T12:00:00Z')
+  const created = new Date(now.getTime() - 3600000) // 1 hour ago
+  const acked = new Date(created.getTime() + 300000) // 5 mins after
+  const alerts = [{ id: 1, status: 'acknowledged', createdAt: created.toISOString(), acknowledgedAt: acked.toISOString() }]
+  assert.deepEqual(weeklyAckSummary(alerts, now), { total: 1, measurable: 1, within10: 1, pct: 100 })
+})
+
+test('weeklyAckSummary counts an alert acknowledged 30 minutes after creation', () => {
+  const now = new Date('2025-01-01T12:00:00Z')
+  const created = new Date(now.getTime() - 3600000)
+  const acked = new Date(created.getTime() + 1800000) // 30 mins after
+  const alerts = [{ id: 1, status: 'acknowledged', createdAt: created.toISOString(), acknowledgedAt: acked.toISOString() }]
+  assert.deepEqual(weeklyAckSummary(alerts, now), { total: 1, measurable: 1, within10: 0, pct: 0 })
+})
+
+test('weeklyAckSummary includes an alert acknowledged at exactly 10 minutes', () => {
+  const now = new Date('2025-01-01T12:00:00Z')
+  const created = new Date(now.getTime() - 600000)
+  const acked = now
+  const alerts = [{ id: 1, status: 'acknowledged', createdAt: created.toISOString(), acknowledgedAt: acked.toISOString() }]
+  assert.deepEqual(weeklyAckSummary(alerts, now), { total: 1, measurable: 1, within10: 1, pct: 100 })
+})
+
+test('weeklyAckSummary handles mixed measurable and pending alerts', () => {
+  const now = new Date('2025-01-01T12:00:00Z')
+  const t1 = new Date(now.getTime() - 1000)
+  const t2 = new Date(now.getTime() - 2000)
+  const alerts = [
+    { id: 1, status: 'acknowledged', createdAt: t1.toISOString(), acknowledgedAt: new Date(t1.getTime() + 60000).toISOString() },
+    { id: 2, status: 'acknowledged', createdAt: t2.toISOString(), acknowledgedAt: new Date(t2.getTime() + 900000).toISOString() },
+    { id: 3, status: 'pending', createdAt: now.toISOString() }
+  ]
+  assert.deepEqual(weeklyAckSummary(alerts, now), { total: 3, measurable: 2, within10: 1, pct: 50 })
+})
+
+test('weeklyAckSummary excludes alerts created more than 7 days ago', () => {
+  const now = new Date('2025-01-10T12:00:00Z')
+  const old = new Date('2025-01-01T12:00:00Z')
+  const alerts = [{ id: 1, status: 'acknowledged', createdAt: old.toISOString(), acknowledgedAt: new Date(old.getTime() + 1000).toISOString() }]
+  assert.equal(weeklyAckSummary(alerts, now), null)
+})
+
+test('weeklyAckSummary excludes alerts with missing createdAt', () => {
+  const now = new Date('2025-01-10T12:00:00Z')
+  const alerts = [{ id: 1, status: 'acknowledged', acknowledgedAt: now.toISOString() }]
+  assert.equal(weeklyAckSummary(alerts, now), null)
 })

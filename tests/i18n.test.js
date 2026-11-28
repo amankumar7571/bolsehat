@@ -100,6 +100,10 @@ test('time and locale helpers follow the active language', () => {
   assert.equal(formatTimeFor('hi', '14:00'), 'दोपहर 2:00 बजे')
   assert.equal(formatTimeFor('en', '08:00'), '8:00 AM')
   assert.equal(formatTimeFor('hi', '08:00'), 'सुबह 8:00 बजे')
+  // An ISO datetime renders as its local time; HH:MM still works.
+  const localTwoPm = new Date(2026, 10, 28, 14, 0, 0).toISOString()
+  assert.equal(formatTimeFor('en', localTwoPm), '2:00 PM')
+  assert.equal(formatTimeFor('hi', localTwoPm), 'दोपहर 2:00 बजे')
   assert.equal(localeFor('en'), 'en-IN')
   assert.equal(localeFor('hi'), 'hi-IN')
 })
