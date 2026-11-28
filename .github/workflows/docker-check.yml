@@ -3,6 +3,8 @@ name: docker-compose check
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 jobs:
@@ -24,6 +26,16 @@ jobs:
           echo "App did not respond on localhost:8080"
           docker compose logs
           exit 1
+      - name: Verify the hashed JS bundle is actually served
+        run: |
+          ASSET=$(curl -fsS http://localhost:8080/ | grep -o '/assets/index-[^"]*\.js' | head -n 1)
+          if [ -z "$ASSET" ]; then
+            echo "No hashed JS asset found in served HTML"
+            exit 1
+          fi
+          echo "Checking asset: $ASSET"
+          curl -f -o /dev/null "http://localhost:8080$ASSET"
+          echo "Hashed JS asset served OK"
       - name: Stop the app
         if: always()
         run: docker compose down
