@@ -57,7 +57,7 @@ td.t { font-weight: bold; color: #0b6e5a; white-space: nowrap; }
   <div class="title-block">
     <h1>बोलसेहत <span class="accent">BolSehat</span></h1>
     <p class="sub">Voice-first medication + symptom companion<br>for elderly Hindi- and English-speaking India</p>
-    <p class="lede" style="margin-top:6mm; max-width: 225mm;">The elder speaks; the app listens, reads back what it heard, and only then acts — in Hindi or English. No typing, no small text, no account.</p>
+    <p class="lede" style="margin-top:6mm; max-width: 225mm;">The elder speaks; the app listens, reads back what it heard, and only then acts — in Hindi or English. Voice-first — speaking is enough; typing is a fallback. No small text, no account.</p>
   </div>
   <div class="fact-strip">
     <div class="fact"><b>Web app prototype</b>React + Vite — runs in the browser, nothing to install beyond Docker</div>
@@ -104,12 +104,12 @@ td.t { font-weight: bold; color: #0b6e5a; white-space: nowrap; }
       <ul>
         <li>Blood pressure, diabetes or heart conditions — daily doses, every day, for years.</li>
         <li>Speaks Hindi or English (Hindi often mixed with Hinglish and dialect words). Reads little or no English — or prefers speaking to reading.</li>
-        <li>They speak; they never type. Big buttons, large text, everything read aloud.</li>
+        <li>They speak; typing is only a fallback. Big buttons, large text, everything read aloud.</li>
       </ul>
       <h2>The adult child — working in a city</h2>
       <ul>
         <li>Currently has no way to know whether a dose was taken — until something goes wrong.</li>
-        <li>Gets a quiet confirmation instead of a worried call — every taken dose has a share button, so the elder can send that dose’s confirmation to the family — and a red-flag alert they can act on (see slide 4).</li>
+        <li>When the elder taps share on a dose, the family gets that dose’s confirmation instead of a worried call — nothing is sent on its own — and a red-flag alert they can act on (see slide 4).</li>
       </ul>
     </div>
     <div class="col">
@@ -141,7 +141,7 @@ td.t { font-weight: bold; color: #0b6e5a; white-space: nowrap; }
       <h2>Family alerts — shared, never sent</h2>
       <ul>
         <li>A red flag — chest pain, breathlessness, very high fever, fainting/confusion, BP/sugar rising — a dose 15 minutes overdue, a “खराब” check-in, or a “मदद चाहिए” call creates an in-app alert.</li>
-        <li><b>Nothing is ever sent automatically.</b> Tap <span class="hindi">“परिवार को अलर्ट भेजिए”</span> to share (share sheet, or copy → WhatsApp) — no SMS, no calls, no backend. Copy means copied, not sent. <span class="hindi">“परिवार ने देख लिया”</span> is tracked in-app.</li>
+        <li><b>Nothing is ever sent automatically.</b> Tap <span class="hindi">“📤 परिवार को बताइए”</span> to share (share sheet, or copy → WhatsApp) — no SMS, no calls, no backend. Copy means copied, not sent. <span class="hindi">“✅ देखा गया”</span> is tracked in-app (shown as <span class="hindi">“✅ इस डिवाइस पर देखा गया”</span> with the time).</li>
       </ul>
       <h2>Language, reminders &amp; when voice fails</h2>
       <ul>
@@ -164,7 +164,7 @@ td.t { font-weight: bold; color: #0b6e5a; white-space: nowrap; }
     <div class="stat"><div class="num">90%</div><div class="lbl">of red-flag alerts acknowledged by a family member within 10 minutes</div><div class="how"><span class="tag warn-tag">PILOT TARGET</span><br>Measured: acknowledgement tapped in the app on the elder’s device — family taps “परिवार ने देख लिया”, and the app records the acknowledgement time (<code>acknowledgedAt</code>, shown in 12-hour time in the alert log). Honest limit: a family member who is not holding the device cannot tap it.</div></div>
     <div class="stat"><div class="num">3 mo</div><div class="lbl">elders still answering the app daily after three months</div><div class="how"><span class="tag warn-tag">PILOT TARGET</span><br>Measured: daily dose-log + evening check-in activity over 3 months — the log is kept 90 days, so the full window is measurable (retention, from the Round 1 draft).</div></div>
   </div>
-  <div class="note">With BolSehat, the family gets a quiet confirmation instead of a worried call, and a red flag reaches them in minutes instead of days — <b>that is the change the pilot must prove</b>, not a result we claim today. If the pilot misses a target, the target — not the data — is what changes.</div>
+  <div class="note">With BolSehat, when the elder taps share, the family gets that dose’s confirmation instead of a worried call, and a shared red-flag alert reaches them in minutes instead of days — <b>that is the change the pilot must prove</b>, not a result we claim today. If the pilot misses a target, the target — not the data — is what changes.</div>
   <div class="footer"><span>BolSehat • Scaler × Wispr Flow — Round 2 • Healthcare track</span><span><b>Prototype — not a medical device</b> &nbsp;·&nbsp; <span class="pageno">5 / 8</span></span></div>
 </div>
 
