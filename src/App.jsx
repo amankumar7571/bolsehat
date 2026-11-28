@@ -53,6 +53,7 @@ import {
 import { SR, srSupported, speak, warmVoices, voiceStatus, isSpeaking } from './lib/speech.js'
 import { loopNext, LOOP_STATES, resumeDecision } from './lib/loop.js'
 import { notifSupported, requestNotificationPermission, fireNotification } from './lib/notifications.js'
+import { weeklyAckSummary } from './lib/alerts.js'
 
 export default function App() {
   const [lang, setLang] = useState(() => loadJSON(KEYS.lang, 'hi', (v) => v === 'hi' || v === 'en'))
@@ -327,7 +328,7 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
   function markAlertAcknowledged(alertId) {
     // Acknowledgement is a status flag PLUS the time it was marked — on
     // THIS device, by whoever holds it. The label says exactly that.
-    setAlerts((prev) => prev.map((a) => (a.id === alertId ? { ...a, status: 'acknowledged', acknowledgedAt: new Date().toTimeString().slice(0, 5) } : a)))
+    setAlerts((prev) => prev.map((a) => (a.id === alertId ? { ...a, status: 'acknowledged', acknowledgedAt: new Date().toISOString() } : a)))
   }
 
   // Spoken dose reminders (app open only) + missed-dose alerts, once per dose.
@@ -1196,6 +1197,7 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
   const micLabel = (mode, label) => (listening === mode ? L('listeningMic') : label)
   const todaysCheckin = checkins[key]
   const pendingAlerts = alerts.filter((a) => a.status === 'pending')
+  const weekAck = weeklyAckSummary(alerts, now)
   const hasSeedMeds = meds.some((m) => isSeedMedId(m.id))
   // voiceStatus() once per render (not three times in one expression).
   const voiceNow = voiceStatus(lang)
@@ -1495,6 +1497,7 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
         {openSection === 'alerts' && (
           <>
             <p className="hint">{L('alertsHint')}</p>
+            {weekAck && (<p className="log-line">{L('weekAckSummary', { measurable: weekAck.measurable, within10: weekAck.within10, pct: weekAck.pct })}</p>)}
         {alerts.length === 0 ? (
           <p className="log-line">{L('alertsEmpty')}</p>
         ) : (
