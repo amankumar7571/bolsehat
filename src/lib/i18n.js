@@ -170,6 +170,7 @@ export const STRINGS = {
     micGeneric: 'माफ़ कीजिए, आवाज़ सुनाई नहीं दी। कृपया फिर से बोलिए, या नीचे बटन दबाइए।',
     micStartFail: 'आवाज़ शुरू नहीं हो पाई। कृपया फिर से कोशिश कीजिए।',
     saveFailDose: 'दवाई दर्ज नहीं हो पाई — आपके ब्राउज़र में जानकारी सहेजी नहीं जा रही है। कृपया प्राइवेट मोड से बाहर आकर फिर कोशिश कीजिए।',
+    weekAckSummary: 'इस हफ़्ते: {measurable} अलर्ट का जवाब मिला, उनमें से {within10} दस मिनट के अंदर ({pct}%)।',
     deleteMedSaveFail: 'दवाई हटाई नहीं जा सकी — जानकारी सहेजी नहीं जा रही है। कृपया प्राइवेट मोड से बाहर आकर फिर कोशिश कीजिए।',
     alertsShowing: 'कुल {total} में से {shown} अलर्ट दिखाए जा रहे हैं।',
     moreNames: 'और {count} दवाइयाँ',
@@ -401,6 +402,7 @@ export const STRINGS = {
     micGeneric: 'Sorry, I did not hear your voice. Please speak again, or tap a button below.',
     micStartFail: 'Voice input could not start. Please try again.',
     saveFailDose: 'The medicine could not be recorded — your browser is not saving information. Please leave private mode and try again.',
+    weekAckSummary: 'This week: {measurable} alerts acknowledged, {within10} within 10 minutes ({pct}%).',
     deleteMedSaveFail: 'The medicine could not be removed — your browser is not saving information. Please leave private mode and try again.',
     alertsShowing: 'Showing {shown} of {total} alerts.',
     moreNames: 'and {count} more',
@@ -492,6 +494,12 @@ export function localeFor(lang) {
 
 /** "14:00" → "दोपहर 2:00 बजे" (hi) or "2:00 PM" (en). */
 export function formatTimeFor(lang, hhmm) {
+  // An ISO datetime (e.g. an acknowledgement timestamp) renders as its
+  // LOCAL time; plain HH:MM values pass through unchanged.
+  if (typeof hhmm === 'string' && hhmm.includes('T')) {
+    const d = new Date(hhmm)
+    if (!Number.isNaN(d.getTime())) hhmm = d.toTimeString().slice(0, 5)
+  }
   return lang === 'en' ? formatTimeEn(hhmm) : formatTimeHindi(hhmm)
 }
 
