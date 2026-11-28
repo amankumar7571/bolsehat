@@ -11,6 +11,7 @@ export const KEYS = {
   onboarded: 'bolsehat_onboarded',
   notif: 'bolsehat_notif',
   reminded: 'bolsehat_reminded',
+  lang: 'bolsehat_lang',
 }
 
 export const SEED_MEDS = [
@@ -19,8 +20,18 @@ export const SEED_MEDS = [
   { id: 'vitamin', name: 'विटामिन की गोली', time: '21:00', note: 'रात' },
 ]
 
+/** The three seed medicines are demo data (labelled as such in the app). */
+export function isSeedMedId(id) {
+  return id === 'bp' || id === 'diabetes' || id === 'vitamin'
+}
+
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+
+/** "HH:MM" (24-hour) or nothing — the single time validator for every path. */
+export function isValidTimeString(time) {
+  return typeof time === 'string' && TIME_RE.test(time)
+}
 
 /** Local-date key (YYYY-MM-DD in the device's local timezone — never UTC). */
 export function todayKey(date = new Date()) {
@@ -43,13 +54,84 @@ export function isValidMeds(v) {
   return Array.isArray(v) && v.every(isValidMed)
 }
 
+/**
+ * Keep the valid medicines, drop only the invalid ones (and later
+ * duplicates of an id). One bad entry must never nuke the whole list —
+ * the old behaviour (whole-list fallback to seeds) silently destroyed
+ * user-added medicines on reload.
+ */
+export function sanitizeMeds(v) {
+  if (!Array.isArray(v)) return null
+  const seen = new Set()
+  const out = []
+  for (const m of v) {
+    if (!isValidMed(m)) continue
+    if (seen.has(m.id)) continue
+    seen.add(m.id)
+    out.push(m)
+  }
+  return out
+}
+
+/**
+ * Load the medicine list: stored array → sanitised (bad entries dropped,
+ * valid ones kept, even if that leaves an empty list — an empty list is a
+ * real state after wipe, not corruption); nothing stored → seeds.
+ */
+export function loadMeds() {
+  try {
+    const raw = localStorage.getItem(KEYS.meds)
+    if (raw === null) return SEED_MEDS
+    const parsed = JSON.parse(raw)
+    const clean = sanitizeMeds(parsed)
+    return clean === null ? SEED_MEDS : clean
+  } catch {
+    return SEED_MEDS
+  }
+}
+
+// ---------- Dose log: { date: { medId: { time, source, createdAt } } } ----------
+// source: 'voice' | 'tap' for new entries; 'unknown' only for entries
+// migrated from the old bare-string shape ("08:05") — never written fresh.
+// createdAt: ISO datetime, or null for migrated entries (unknown time).
+export const LOG_SOURCES = ['voice', 'tap', 'unknown']
+
+export function normalizeLogEntry(v) {
+  if (typeof v === 'string' && TIME_RE.test(v)) {
+    return { time: v, source: 'unknown', createdAt: null }
+  }
+  if (v && typeof v === 'object' && typeof v.time === 'string' && TIME_RE.test(v.time)) {
+    return {
+      time: v.time,
+      source: LOG_SOURCES.includes(v.source) ? v.source : 'unknown',
+      createdAt: typeof v.createdAt === 'string' ? v.createdAt : null,
+    }
+  }
+  return null
+}
+
+export function normalizeLog(log) {
+  if (!log || typeof log !== 'object' || Array.isArray(log)) return {}
+  const out = {}
+  for (const [date, day] of Object.entries(log)) {
+    if (!DATE_RE.test(date) || !day || typeof day !== 'object' || Array.isArray(day)) continue
+    const cleanDay = {}
+    for (const [medId, entry] of Object.entries(day)) {
+      const n = normalizeLogEntry(entry)
+      if (n) cleanDay[medId] = n
+    }
+    out[date] = cleanDay
+  }
+  return out
+}
+
 export function isValidLog(v) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return false
   return Object.entries(v).every(
     ([date, day]) =>
       DATE_RE.test(date) && day && typeof day === 'object' && !Array.isArray(day) &&
       Object.entries(day).every(
-        ([medId, t]) => typeof medId === 'string' && typeof t === 'string' && TIME_RE.test(t),
+        ([medId, entry]) => typeof medId === 'string' && normalizeLogEntry(entry) !== null,
       ),
   )
 }
@@ -59,9 +141,12 @@ export function isValidSymptom(v) {
   return (
     v && typeof v === 'object' &&
     Array.isArray(v.symptoms) &&
-    v.symptoms.every((s) => s && typeof s.key === 'string' && typeof s.label === 'string') &&
+    // label is display-only (derived from key + active language); old
+    // stored symptoms keep theirs, new ones may omit it — key is required.
+    v.symptoms.every((s) => s && typeof s.key === 'string' && (s.label === undefined || typeof s.label === 'string')) &&
     typeof v.severity === 'string' && typeof v.since === 'string' &&
-    typeof v.redFlag === 'boolean'
+    typeof v.redFlag === 'boolean' &&
+    (v.date === undefined || typeof v.date === 'string')
   )
 }
 
@@ -86,8 +171,28 @@ export function isValidAlerts(v) {
         ['pending', 'shared', 'acknowledged'].includes(a.status) &&
         // acknowledgedAt is set when family acknowledgement is marked;
         // old stored alerts (before this field existed) have none.
-        (a.acknowledgedAt === undefined || a.acknowledgedAt === null || typeof a.acknowledgedAt === 'string'),
+        (a.acknowledgedAt === undefined || a.acknowledgedAt === null || typeof a.acknowledgedAt === 'string') &&
+        // sharedVia records HOW it was shared ('share' sheet or 'copy'):
+        // copy is not sent, and the UI must never claim otherwise.
+        (a.sharedVia === undefined || a.sharedVia === 'share' || a.sharedVia === 'copy') &&
+        // createdAt (full datetime) is new; old stored alerts have none.
+        (a.createdAt === undefined || a.createdAt === null || typeof a.createdAt === 'string') &&
+        // i18n params ({ key, vars }) let an alert re-render in the active
+        // language; alerts created before this field existed have none and
+        // fall back to their stored `text`.
+        (a.i18n === undefined || a.i18n === null ||
+          (typeof a.i18n === 'object' && !Array.isArray(a.i18n) &&
+            typeof a.i18n.key === 'string' && a.i18n.key.length > 0 &&
+            (a.i18n.vars === undefined || (typeof a.i18n.vars === 'object' && a.i18n.vars !== null && !Array.isArray(a.i18n.vars))))),
     )
+  )
+}
+
+export function isValidReminded(v) {
+  return (
+    v && typeof v === 'object' && !Array.isArray(v) &&
+    typeof v.date === 'string' && Array.isArray(v.ids) &&
+    v.ids.every((id) => typeof id === 'string')
   )
 }
 
@@ -118,8 +223,12 @@ export function saveJSON(key, value) {
   }
 }
 
-/** Keep only the last 30 days of dose log (oldest entries pruned). */
-export function pruneLog(log, days = 30) {
+// Retention is 90 days everywhere, so a week-1 baseline still exists at
+// week 12 (the old 30-day dose-log prune deleted it).
+export const RETENTION_DAYS = 90
+
+/** Keep only the last 90 days of dose log (oldest entries pruned). */
+export function pruneLog(log, days = RETENTION_DAYS) {
   if (!log || typeof log !== 'object') return {}
   const cutoff = new Date()
   cutoff.setDate(cutoff.getDate() - days)
@@ -129,6 +238,38 @@ export function pruneLog(log, days = 30) {
     if (date >= cutoffKey) out[date] = day
   }
   return out
+}
+
+/** Keep only the last 90 days of evening check-ins (keyed by date). */
+export function pruneCheckins(checkins, days = RETENTION_DAYS) {
+  if (!checkins || typeof checkins !== 'object') return {}
+  const cutoff = new Date()
+  cutoff.setDate(cutoff.getDate() - days)
+  const cutoffKey = todayKey(cutoff)
+  const out = {}
+  for (const [date, c] of Object.entries(checkins)) {
+    if (date >= cutoffKey) out[date] = c
+  }
+  return out
+}
+
+/**
+ * Keep only the last 90 days of alerts. Alerts with a createdAt date are
+ * pruned by it; old alerts without one are kept (their age is unknown)
+ * but the 20-item cap in the app still bounds the list.
+ */
+export function pruneAlerts(alerts, days = RETENTION_DAYS) {
+  if (!Array.isArray(alerts)) return []
+  const cutoff = new Date()
+  cutoff.setDate(cutoff.getDate() - days)
+  const cutoffKey = todayKey(cutoff)
+  return alerts.filter((a) => {
+    if (!a || typeof a !== 'object') return false
+    if (typeof a.createdAt === 'string' && /^\d{4}-\d{2}-\d{2}/.test(a.createdAt)) {
+      return a.createdAt.slice(0, 10) >= cutoffKey
+    }
+    return true
+  })
 }
 
 /** Remove every BolSehat key — used by "clear all my data". */

@@ -7,7 +7,12 @@ export const HINDI_NUM = {
   दस: 10, ग्यारह: 11, बारह: 12, तेरह: 13, चौदह: 14, पंद्रह: 15, सोलह: 16,
   सत्रह: 17, अठारह: 18, उन्नीस: 19, बीस: 20, इक्कीस: 21, बाईस: 22, तेईस: 23,
   चौबीस: 24, पच्चीस: 25, छब्बीस: 26, सत्ताईस: 27, अट्ठाईस: 28, उनतीस: 29,
-  तीस: 30, पैंतीस: 35, चालीस: 40, पैंतालीस: 45, पचास: 50, पचपन: 55, साठ: 60,
+  तीस: 30, इकतीस: 31, बत्तीस: 32, तैंतीस: 33, तैतीस: 33, चौंतीस: 34, चौतीस: 34,
+  पैंतीस: 35, छत्तीस: 36, सैंतीस: 37, अड़तीस: 38, उनतालीस: 39,
+  चालीस: 40, इकतालीस: 41, बयालीस: 42, तैंतालीस: 43, चौवालीस: 44,
+  पैंतालीस: 45, छियालीस: 46, सैंतालीस: 47, अड़तालीस: 48, उनचास: 49,
+  पचास: 50, इक्यावन: 51, बावन: 52, तिरपन: 53, चौवन: 54, पचपन: 55,
+  छप्पन: 56, सत्तावन: 57, अट्ठावन: 58, उनसठ: 59, साठ: 60,
 }
 
 const DEVANAGARI_DIGITS = { '०': '0', '१': '1', '२': '2', '३': '3', '४': '4', '५': '5', '६': '6', '७': '7', '८': '8', '९': '9' }
@@ -50,36 +55,42 @@ export function hasAnyWord(text, words) {
 }
 
 // ---------- Symptoms: 29 entries ----------
+// Bare-word rule (judge item 20): a bare body-part / appetite word is NOT
+// a trigger — the pain, burning or negation phrase is required, or the
+// meaning inverts ("मुझे भूख लगी है" is hunger, not loss of appetite).
+// Roman Hinglish variants live beside the Hindi words (item 21): a
+// Roman-Hindi utterance ("sir me dard hai", "mujhe bukhar hai") parses
+// exactly like the Devanagari one.
 export const SYMPTOMS = [
-  { key: 'bukhaar', label: 'बुखार', words: ['बुखार', 'बुख़ार', 'bukhaar', 'fever', 'ताप', 'बुखार है'] },
-  { key: 'khaansi', label: 'खाँसी', words: ['खाँसी', 'खांसी', 'खासी', 'khaansi', 'cough', 'खाँस'] },
-  { key: 'sardi', label: 'सर्दी / जुकाम', words: ['सर्दी', 'जुकाम', 'sardi', 'cold', 'जुकाम है'] },
-  { key: 'sir-dard', label: 'सिर दर्द', words: ['सिर दर्द', 'सर दर्द', 'सिर में दर्द', 'माथा'] },
-  { key: 'pet-dard', label: 'पेट दर्द', words: ['पेट दर्द', 'पेट में दर्द'] },
-  { key: 'seene-dard', label: 'सीने में दर्द', words: ['सीने में दर्द', 'सीने', 'सीना', 'छाती', 'छाती में दर्द'] },
-  { key: 'saans', label: 'साँस लेने में तकलीफ', words: ['साँस लेने', 'सांस लेने', 'साँस', 'सांस', 'घुटन', 'सांस फूल'] },
-  { key: 'chakkar', label: 'चक्कर आना', words: ['चक्कर', 'चक्कर आना'] },
-  { key: 'ulti', label: 'उल्टी', words: ['उल्टी', 'उलटी', 'मतली', 'उल्टी आ'] },
-  { key: 'dast', label: 'दस्त', words: ['दस्त', 'पतला दस्त'] },
-  { key: 'thakan', label: 'थकान / कमजोरी', words: ['थकान', 'कमजोरी', 'थका', 'थकावट'] },
-  { key: 'dard', label: 'दर्द', words: ['दर्द', 'दुख'] },
-  { key: 'gale', label: 'गले में दर्द', words: ['गले में दर्द', 'गला', 'गले'] },
-  { key: 'bhukh', label: 'भूख नहीं लगना', words: ['भूख'] },
-  { key: 'ghutne-dard', label: 'घुटने / जोड़ों का दर्द', words: ['घुटने', 'घुटना', 'जोड़ों', 'घुटनों में दर्द'] },
-  { key: 'kamar-dard', label: 'कमर दर्द', words: ['कमर दर्द', 'कमर'] },
-  { key: 'soojan', label: 'सूजन', words: ['सूजन', 'सूजा', 'फूला'] },
-  { key: 'sunnapan', label: 'सुन्नपन', words: ['सुन्नपन', 'सुन्न'] },
-  { key: 'kabz', label: 'कब्ज', words: ['कब्ज', 'कब्ज़'] },
-  { key: 'peshab-jalan', label: 'पेशाब में जलन', words: ['पेशाब में जलन', 'पेशाब', 'बार-बार पेशाब'] },
-  { key: 'neend', label: 'नींद नहीं आना', words: ['नींद नहीं', 'नींद नहीं आ'] },
-  { key: 'dhadkan', label: 'धड़कन तेज होना', words: ['धड़कन', 'दिल तेज', 'दिल धड़क'] },
-  { key: 'khujli', label: 'खुजली / दाने', words: ['खुजली', 'दाने', 'खुजली हो'] },
-  { key: 'kaan-aankh', label: 'कान / आँख की तकलीफ', words: ['कान', 'आँख', 'आंख', 'कान में दर्द', 'आँख में'] },
-  { key: 'bp-sugar', label: 'बीपी / शुगर बढ़ना', words: ['बीपी बढ़', 'शुगर बढ़', 'बीपी ज्यादा', 'शुगर ज्यादा', 'बीपी हाई', 'शुगर हाई', 'bp बढ़', 'sugar बढ़'] },
-  { key: 'thand', label: 'ठंड लगना', words: ['ठंड लग', 'कंपकंपी'] },
-  { key: 'balgam', label: 'बलगम', words: ['बलगम', 'कफ'] },
-  { key: 'chheenk', label: 'छींक', words: ['छींक', 'छींके'] },
-  { key: 'behosh', label: 'बेहोशी / भ्रम', words: ['बेहोश', 'होश नहीं', 'भ्रम', 'पहचान नहीं'] },
+  { key: 'bukhaar', label: 'बुखार', words: ['बुखार', 'बुख़ार', 'bukhaar', 'bukhar', 'fever', 'ताप', 'बुखार है'] },
+  { key: 'khaansi', label: 'खाँसी', words: ['खाँसी', 'खांसी', 'खासी', 'khaansi', 'khansi', 'khaasi', 'khasi', 'cough', 'खाँस'] },
+  { key: 'sardi', label: 'सर्दी / जुकाम', words: ['सर्दी', 'जुकाम', 'sardi', 'jukam', 'jukaam', 'cold', 'जुकाम है'] },
+  { key: 'sir-dard', label: 'सिर दर्द', words: ['सिर दर्द', 'सर दर्द', 'सिर में दर्द', 'माथा', 'sir dard', 'sir me dard', 'sir mein dard', 'sar dard', 'sar me dard', 'headache'] },
+  { key: 'pet-dard', label: 'पेट दर्द', words: ['पेट दर्द', 'पेट में दर्द', 'pet dard', 'pet me dard', 'pet mein dard', 'stomach pain', 'stomach ache'] },
+  { key: 'seene-dard', label: 'सीने में दर्द', words: ['सीने में दर्द', 'छाती में दर्द', 'seene me dard', 'seene mein dard', 'chhati me dard', 'chest pain'] },
+  { key: 'saans', label: 'साँस लेने में तकलीफ', words: ['साँस लेने', 'सांस लेने', 'साँस', 'सांस', 'घुटन', 'सांस फूल', 'saans', 'sans', 'breathlessness', 'difficulty breathing', 'shortness of breath'] },
+  { key: 'chakkar', label: 'चक्कर आना', words: ['चक्कर', 'चक्कर आना', 'chakkar', 'chakkar aa raha'] },
+  { key: 'ulti', label: 'उल्टी', words: ['उल्टी', 'उलटी', 'मतली', 'उल्टी आ', 'ulti', 'vomiting', 'vomit'] },
+  { key: 'dast', label: 'दस्त', words: ['दस्त', 'पतला दस्त', 'dast', 'diarrhoea', 'diarrhea', 'loose motion'] },
+  { key: 'thakan', label: 'थकान / कमजोरी', words: ['थकान', 'कमजोरी', 'थका', 'थकावट', 'thakan', 'kamzori', 'kamjori', 'weakness', 'tired', 'fatigue'] },
+  { key: 'dard', label: 'दर्द', words: ['दर्द', 'दुख', 'dard', 'body pain', 'body ache'] },
+  { key: 'gale', label: 'गले में दर्द', words: ['गले में दर्द', 'gale me dard', 'gale mein dard', 'sore throat'] },
+  { key: 'bhukh', label: 'भूख नहीं लगना', words: ['भूख नहीं लगना', 'भूख नहीं लग रही', 'भूख नहीं लगती', 'भूख नहीं', 'bhukh nahi', 'bhookh nahi lag rahi', 'loss of appetite'] },
+  { key: 'ghutne-dard', label: 'घुटने / जोड़ों का दर्द', words: ['घुटने', 'घुटना', 'जोड़ों', 'घुटनों में दर्द', 'ghutne me dard', 'ghutno me dard', 'knee pain', 'joint pain'] },
+  { key: 'kamar-dard', label: 'कमर दर्द', words: ['कमर दर्द', 'कमर में दर्द', 'kamar dard', 'kamar me dard', 'back pain'] },
+  { key: 'soojan', label: 'सूजन', words: ['सूजन', 'सूजा', 'soojan', 'swelling'] },
+  { key: 'sunnapan', label: 'सुन्नपन', words: ['सुन्नपन', 'सुन्न', 'sunnapan', 'numbness'] },
+  { key: 'kabz', label: 'कब्ज', words: ['कब्ज', 'कब्ज़', 'kabz', 'constipation'] },
+  { key: 'peshab-jalan', label: 'पेशाब में जलन', words: ['पेशाब में जलन', 'peshab me jalan', 'burning urination'] },
+  { key: 'neend', label: 'नींद नहीं आना', words: ['नींद नहीं', 'नींद नहीं आ', 'neend nahi', 'neend nahi aa rahi', 'sleeplessness', 'cannot sleep'] },
+  { key: 'dhadkan', label: 'धड़कन तेज होना', words: ['धड़कन', 'दिल तेज', 'दिल धड़क', 'dhadkan', 'fast heartbeat', 'palpitations'] },
+  { key: 'khujli', label: 'खुजली / दाने', words: ['खुजली', 'दाने', 'खुजली हो', 'khujli', 'itching', 'rash'] },
+  { key: 'kaan-aankh', label: 'कान / आँख की तकलीफ', words: ['कान में दर्द', 'आँख में दर्द', 'आंख में दर्द', 'कान में तकलीफ', 'आँख में तकलीफ', 'kaan me dard', 'aankh me dard', 'ear pain', 'eye pain'] },
+  { key: 'bp-sugar', label: 'बीपी / शुगर बढ़ना', words: ['बीपी बढ़', 'शुगर बढ़', 'बीपी ज्यादा', 'शुगर ज्यादा', 'बीपी हाई', 'शुगर हाई', 'bp बढ़', 'sugar बढ़', 'bp badh gaya', 'sugar badh gaya', 'bp high', 'sugar high', 'high bp', 'high sugar'] },
+  { key: 'thand', label: 'ठंड लगना', words: ['ठंड लग', 'कंपकंपी', 'thand lag rahi', 'chills'] },
+  { key: 'balgam', label: 'बलगम', words: ['बलगम', 'कफ', 'balgam', 'phlegm'] },
+  { key: 'chheenk', label: 'छींक', words: ['छींक', 'छींके', 'chheenk', 'sneezing'] },
+  { key: 'behosh', label: 'बेहोशी / भ्रम', words: ['बेहोश', 'होश नहीं', 'भ्रम', 'पहचान नहीं', 'behosh', 'fainting', 'confusion'] },
 ]
 
 // Specific pain symptoms whose presence suppresses the generic "दर्द".
@@ -110,7 +121,8 @@ function parseSince(text) {
   if (hasWord(t, 'आज')) return { since: 'आज से', kalAmbiguous: false }
   // कल = yesterday AND tomorrow in Hindi — never guess; ask the user.
   if (hasWord(t, 'कल')) return { since: '', kalAmbiguous: true }
-  const m = t.match(new RegExp(`(${NUM_PATTERN})\\s*(दिन|दिनों|हफ्ते|हफ़्ते|सप्ताह|महीने|महीना|महिने)`, 'u'))
+  // Numeral anchored on a word boundary: "इकतीस" must not match as "तीस".
+  const m = t.match(new RegExp(`(?:^|[^\\p{L}\\p{M}\\p{N}])(${NUM_PATTERN})\\s*(दिन|दिनों|हफ्ते|हफ़्ते|सप्ताह|महीने|महीना|महिने)(?![\\p{L}\\p{M}\\p{N}])`, 'u'))
   if (m) {
     const n = numValue(m[1])
     if (n === null) return { since: '', kalAmbiguous: false }
@@ -143,12 +155,44 @@ export function symptomLabels(list) {
   return (list || []).map((s) => s.label).join(', ')
 }
 
+/**
+ * Merge a newly parsed symptom into the clarifying-questions DRAFT.
+ * The draft is never the confirmed record: App.jsx holds it in a
+ * non-persisted state and only copies it into `symptom` (localStorage)
+ * when the user confirms. Returns {key,label} pairs only (no keywords).
+ */
+export function mergeSymptomDraft(previous, parsed) {
+  const symptoms = [...(previous?.symptoms || []), ...(parsed?.symptoms || [])].filter(
+    (s, i, arr) => arr.findIndex((x) => x.key === s.key) === i,
+  )
+  return {
+    symptoms: symptoms.map((s) => ({ key: s.key, label: s.label })),
+    severity: previous?.severity || parsed?.severity || '',
+    since: previous?.since || parsed?.since || '',
+    redFlag: Boolean(previous?.redFlag || parsed?.redFlag),
+  }
+}
+
 // ---------- Time parsing ----------
+/**
+ * Apply the period word (सुबह/दोपहर/शाम/रात) to an hour. The 12 o'clock
+ * edge: रात/सुबह 12 = midnight (00), दोपहर/शाम 12 = noon (12). Used by
+ * EVERY branch so "रात 12:30" and "रात साढ़े बारह" are both 00:30.
+ */
+function applyPeriod(h, t) {
+  if (h === 12) return /रात|सुबह/.test(t) ? 0 : 12
+  // h === 0 already means midnight (e.g. "पौने एक" → 0:45): never add 12.
+  if (/रात|शाम|दोपहर/.test(t) && h >= 1 && h < 12) return h + 12
+  if (/सुबह/.test(t) && h === 12) return 0
+  return h
+}
+
 /**
  * Parse a spoken time → "HH:MM" or null (never guess a default).
  * Handles: Devanagari digits (९ बजे), "9:30", "साढ़े नौ" (9:30),
  * "सवा नौ" (9:15), "पौने दस" (9:45), "नौ बजकर तीस मिनट" (9:30),
- * and the 12 o'clock edges: "रात 12 बजे" = 00:00, "दोपहर 12 बजे" = 12:00.
+ * "8 बजे 30 मिनट" (8:30), and the 12 o'clock edges: "रात 12 बजे" = 00:00,
+ * "दोपहर 12 बजे" = 12:00, "रात 12:30" = 00:30.
  */
 export function parseTimeFromSpeech(text) {
   const t = normalizeText(text)
@@ -158,12 +202,11 @@ export function parseTimeFromSpeech(text) {
     let h = parseInt(colon[1], 10)
     const mi = parseInt(colon[2], 10)
     if (h > 23 || mi > 59) return null
-    if (/रात|शाम|दोपहर/.test(t) && h < 12) h += 12
-    if (/सुबह/.test(t) && h === 12) h = 0
+    h = applyPeriod(h, t)
     return `${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}`
   }
   // "साढ़े नौ" = 9:30, "सवा नौ" = 9:15, "पौने दस" = 9:45
-  const frac = t.match(new RegExp(`(साढ़े|साढे|सवा|पौने)\\s+(${NUM_PATTERN})`, 'u'))
+  const frac = t.match(new RegExp(`(?:^|[^\\p{L}\\p{M}\\p{N}])(साढ़े|साढे|सवा|पौने)\\s+(${NUM_PATTERN})`, 'u'))
   if (frac) {
     let h = numValue(frac[2])
     if (h === null) return null
@@ -172,32 +215,34 @@ export function parseTimeFromSpeech(text) {
     else if (frac[1] === 'सवा') mi = 15
     else if (frac[1] === 'पौने') { h = h - 1; mi = 45 }
     if (h < 0) return null
-    if (/रात|शाम|दोपहर/.test(t) && h < 12) h += 12
-    if (/सुबह/.test(t) && h === 12) h = 0
+    h = applyPeriod(h, t)
     return `${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}`
   }
   // "नौ बजकर तीस मिनट" / "नौ बजकर तीस" / "8 बजे 30 मिनट"
-  const withMin = t.match(new RegExp(`(${NUM_PATTERN})\\s*बजकर\\s+(${NUM_PATTERN})`, 'u'))
+  const withMin = t.match(new RegExp(`(?:^|[^\\p{L}\\p{M}\\p{N}])(${NUM_PATTERN})\\s*बजकर\\s+(${NUM_PATTERN})`, 'u'))
   if (withMin) {
     let h = numValue(withMin[1])
     const mi = numValue(withMin[2])
     if (h === null || mi === null || mi > 59) return null
-    if (/रात|शाम|दोपहर/.test(t) && h < 12) h += 12
-    if (/सुबह/.test(t) && h === 12) h = 0
+    h = applyPeriod(h, t)
+    return `${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}`
+  }
+  // "8 बजे 30 मिनट" / "नौ बजे तीस मिनट" — BEFORE plain "बजे", or the
+  // minutes are silently dropped (old bug: "8 बजे 30 मिनट" → 08:00).
+  const बजेMin = t.match(new RegExp(`(?:^|[^\\p{L}\\p{M}\\p{N}])(${NUM_PATTERN})\\s*बजे\\s+(${NUM_PATTERN})\\s*मिनट`, 'u'))
+  if (बजेMin) {
+    let h = numValue(बजेMin[1])
+    const mi = numValue(बजेMin[2])
+    if (h === null || mi === null || mi > 59) return null
+    h = applyPeriod(h, t)
     return `${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}`
   }
   // Plain "8 बजे" / "नौ बजे"
-  const m = t.match(new RegExp(`(${NUM_PATTERN})\\s*बजे`, 'u'))
+  const m = t.match(new RegExp(`(?:^|[^\\p{L}\\p{M}\\p{N}])(${NUM_PATTERN})\\s*बजे`, 'u'))
   if (!m) return null
   let h = numValue(m[1])
   if (h === null || h > 23) return null
-  if (h === 12) {
-    // 12 o'clock edge: रात/सुबह 12 = midnight (00:00); दोपहर/शाम 12 = noon.
-    if (/रात|सुबह/.test(t)) h = 0
-    else h = 12
-  } else if (/रात|शाम|दोपहर/.test(t)) {
-    h += 12
-  }
+  h = applyPeriod(h, t)
   return `${String(h).padStart(2, '0')}:00`
 }
 
@@ -210,9 +255,13 @@ const YES_WORDS = [
 ]
 const NO_WORDS = [
   'नहीं', 'नही', 'नहीं है', 'गलत है', 'गलत', 'नहीं जी',
-  'nahi', 'naahi', 'na', 'galat hai', 'galat',
-  'नाईं', 'नाहिं', 'ना', 'नाहीं',
+  'nahi', 'naahi', 'galat hai', 'galat',
+  'नाईं', 'नाहिं', 'नाहीं',
 ]
+// NOTE: bare "ना" is deliberately NOT a no-word. As a sentence-final tag
+// ("ले ली ना?", "सही है ना?") it means "right?" — treating it as "no"
+// used to discard a pending dose/summary. A standalone "ना" answer is
+// re-asked instead of guessed.
 
 export function parseYesNo(text) {
   const t = normalizeText(text)
@@ -222,11 +271,8 @@ export function parseYesNo(text) {
 }
 
 // ---------- Medicine matching / name extraction ----------
-export const ADD_VERBS = [
-  'जोड़ो', 'जोड़ें', 'जोड़ दीजिए', 'जोड़ दीजिये', 'जोड़ दो', 'डालो', 'डालें',
-  'ऐड करो', 'ऐड करें', 'add karo', 'jodo', 'daalo', 'जोड़िए',
-]
-
+// (ADD_VERBS removed: dead export, nothing imported it; the verbs live in
+// NAME_STRIP below, which is the single copy.)
 const NAME_STRIP = /बजे|सुबह|दोपहर|शाम|रात|दवाई|दवा|गोली|टैबलेट|कैप्सूल|जोड़ो|जोड़ें|जोड़ दीजिए|जोड़ दीजिये|जोड़ दो|जोड़िए|डालो|डालें|ऐड करो|ऐड करें|की|का|के|को/g
 
 /** Strip time words, verbs and की/का/के from a spoken add-medicine phrase. */

@@ -1,0 +1,74 @@
+// ---------- Auto-listen loop: pure state machine ----------
+// The voice conversation is a loop, not one-shot: after the app finishes
+// speaking a reply, it listens again for the next turn — until the user
+// taps Stop, a silence timeout fires, or a hard mic error occurs.
+// This module is the whole decision logic, kept pure so it is unit-testable
+// (tests/loop.test.js). App.jsx drives it through loopStateRef + loopEvent.
+//
+// States: idle → listening → speaking → waiting → (restart) → listening…
+//   idle: no conversation running.
+//   listening: recognition is live, waiting for the user to speak.
+//   speaking: the app is speaking a reply (TTS); never restart listening.
+//   waiting: TTS ended and the loop is live — the app resumes listening
+//     after a short delay (so it does not hear its own speaker output).
+// Actions: 'restart-listen' (resume after TTS), 'show-tap-again'
+//   (loop ended — the UI must show "tap mic to speak again"), 'none'.
+
+export const LOOP_STATES = {
+  IDLE: 'idle',
+  LISTENING: 'listening',
+  SPEAKING: 'speaking',
+  WAITING: 'waiting',
+}
+
+export function isLoopActive(state) {
+  return state !== LOOP_STATES.IDLE
+}
+
+/**
+ * Pure transition: (state, event) → { state, action }.
+ * Events: {type:'start'} (mic tapped / resume timer fired),
+ * {type:'heard'} (a transcript arrived), {type:'ttsStart'},
+ * {type:'ttsEnd'}, {type:'timeout'} (silence timeout),
+ * {type:'stop'} (user tapped Stop), {type:'error', kind:'hard'|'soft'}.
+ * Hard errors are mic-denied / service-not-allowed / audio-capture:
+ * the loop ends. Soft errors (no-speech, network, generic) let the app
+ * speak a retry and then resume from ttsEnd.
+ */
+export function loopNext(state, event) {
+  switch (event.type) {
+    case 'start':
+      if (state === LOOP_STATES.LISTENING) return { state, action: 'none' }
+      return { state: LOOP_STATES.LISTENING, action: 'none' }
+    case 'heard':
+      if (state !== LOOP_STATES.LISTENING) return { state, action: 'none' }
+      return { state: LOOP_STATES.SPEAKING, action: 'none' }
+    case 'ttsStart':
+      if (state !== LOOP_STATES.SPEAKING) return { state, action: 'none' }
+      return { state, action: 'none' }
+    case 'ttsEnd':
+      // The ONLY restart trigger: a TTS utterance finished while the loop
+      // was live. WAITING counts too: a second utterance (e.g. a reminder
+      // that cut in) ending must also resume the loop. Never restart from
+      // idle, and never while still speaking.
+      if (state === LOOP_STATES.SPEAKING || state === LOOP_STATES.WAITING) {
+        return { state: LOOP_STATES.WAITING, action: 'restart-listen' }
+      }
+      return { state, action: 'none' }
+    case 'timeout':
+      if (state === LOOP_STATES.LISTENING || state === LOOP_STATES.WAITING) {
+        return { state: LOOP_STATES.IDLE, action: 'show-tap-again' }
+      }
+      return { state, action: 'none' }
+    case 'stop':
+      return { state: LOOP_STATES.IDLE, action: 'none' }
+    case 'error': {
+      if (state !== LOOP_STATES.LISTENING) return { state, action: 'none' }
+      if (event.kind === 'hard') return { state: LOOP_STATES.IDLE, action: 'show-tap-again' }
+      // Soft error: the app speaks a retry; ttsEnd then resumes the loop.
+      return { state: LOOP_STATES.SPEAKING, action: 'none' }
+    }
+    default:
+      return { state, action: 'none' }
+  }
+}
