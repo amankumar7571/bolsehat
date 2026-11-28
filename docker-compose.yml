@@ -1,0 +1,5 @@
+services:
+  bolsehat:
+    build: .
+    ports:
+      - "8080:80"
