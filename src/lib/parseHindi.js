@@ -65,9 +65,9 @@ export const SYMPTOMS = [
   { key: 'bukhaar', label: 'बुखार', words: ['बुखार', 'बुख़ार', 'bukhaar', 'bukhar', 'fever', 'ताप', 'बुखार है'] },
   { key: 'khaansi', label: 'खाँसी', words: ['खाँसी', 'खांसी', 'खासी', 'khaansi', 'khansi', 'khaasi', 'khasi', 'cough', 'खाँस'] },
   { key: 'sardi', label: 'सर्दी / जुकाम', words: ['सर्दी', 'जुकाम', 'sardi', 'jukam', 'jukaam', 'cold', 'जुकाम है'] },
-  { key: 'sir-dard', label: 'सिर दर्द', words: ['सिर दर्द', 'सर दर्द', 'सिर में दर्द', 'माथा', 'sir dard', 'sir me dard', 'sir mein dard', 'sar dard', 'sar me dard', 'headache'] },
-  { key: 'pet-dard', label: 'पेट दर्द', words: ['पेट दर्द', 'पेट में दर्द', 'pet dard', 'pet me dard', 'pet mein dard', 'stomach pain', 'stomach ache'] },
-  { key: 'seene-dard', label: 'सीने में दर्द', words: ['सीने में दर्द', 'छाती में दर्द', 'seene me dard', 'seene mein dard', 'chhati me dard', 'chest pain'] },
+  { key: 'sir-dard', label: 'सिर दर्द', words: ['सिर दर्द', 'सर दर्द', 'सिर में दर्द', 'माथा', 'sir dard', 'sir me dard', 'sir mein dard', 'sar dard', 'sar me dard', 'headache', 'सरदर्द', 'सिरदर्द', 'sirdard'] },
+  { key: 'pet-dard', label: 'पेट दर्द', words: ['पेट दर्द', 'पेट में दर्द', 'pet dard', 'pet me dard', 'pet mein dard', 'stomach pain', 'stomach ache', 'पेटदर्द', 'petdard'] },
+  { key: 'seene-dard', label: 'सीने में दर्द', words: ['सीने में दर्द', 'छाती में दर्द', 'seene me dard', 'seene mein dard', 'chhati me dard', 'chest pain', 'सीनेदर्द', 'seenedard'] },
   { key: 'saans', label: 'साँस लेने में तकलीफ', words: ['साँस लेने', 'सांस लेने', 'साँस', 'सांस', 'घुटन', 'सांस फूल', 'saans', 'sans', 'breathlessness', 'difficulty breathing', 'shortness of breath'] },
   { key: 'chakkar', label: 'चक्कर आना', words: ['चक्कर', 'चक्कर आना', 'chakkar', 'chakkar aa raha'] },
   { key: 'ulti', label: 'उल्टी', words: ['उल्टी', 'उलटी', 'मतली', 'उल्टी आ', 'ulti', 'vomiting', 'vomit'] },
@@ -77,7 +77,7 @@ export const SYMPTOMS = [
   { key: 'gale', label: 'गले में दर्द', words: ['गले में दर्द', 'gale me dard', 'gale mein dard', 'sore throat'] },
   { key: 'bhukh', label: 'भूख नहीं लगना', words: ['भूख नहीं लगना', 'भूख नहीं लग रही', 'भूख नहीं लगती', 'भूख नहीं', 'bhukh nahi', 'bhookh nahi lag rahi', 'loss of appetite'] },
   { key: 'ghutne-dard', label: 'घुटने / जोड़ों का दर्द', words: ['घुटने', 'घुटना', 'जोड़ों', 'घुटनों में दर्द', 'ghutne me dard', 'ghutno me dard', 'knee pain', 'joint pain'] },
-  { key: 'kamar-dard', label: 'कमर दर्द', words: ['कमर दर्द', 'कमर में दर्द', 'kamar dard', 'kamar me dard', 'back pain'] },
+  { key: 'kamar-dard', label: 'कमर दर्द', words: ['कमर दर्द', 'कमर में दर्द', 'kamar dard', 'kamar me dard', 'back pain', 'कमरदर्द', 'kamardard'] },
   { key: 'soojan', label: 'सूजन', words: ['सूजन', 'सूजा', 'soojan', 'swelling'] },
   { key: 'sunnapan', label: 'सुन्नपन', words: ['सुन्नपन', 'सुन्न', 'sunnapan', 'numbness'] },
   { key: 'kabz', label: 'कब्ज', words: ['कब्ज', 'कब्ज़', 'kabz', 'constipation'] },
@@ -98,7 +98,7 @@ const SPECIFIC_PAIN = ['sir-dard', 'pet-dard', 'seene-dard', 'gale', 'ghutne-dar
 export const RED_FLAGS = ['seene-dard', 'saans', 'behosh', 'bp-sugar']
 
 const SEVERITY_STRONG = ['बहुत तेज', 'बहुत ज़्यादा', 'बहुत ज्यादा', 'तेज़', 'तेज', 'बहुत तेज़']
-const SEVERITY_MEDIUM = ['मध्यम', 'थोड़ा ज़्यादा', 'बीच का', 'बीच में']
+const SEVERITY_MEDIUM = ['मध्यम', 'थोड़ा ज़्यादा', 'थोड़ा ज्यादा', 'बीच का', 'बीच में']
 const SEVERITY_MILD = ['हल्का', 'थोड़ा', 'कम']
 
 function parseSeverity(text) {
@@ -149,10 +149,6 @@ export function parseSymptom(text) {
     (found.some((s) => s.key === 'bukhaar') && severity === 'तेज़') ||
     hasAnyWord(t, ['बेहोश', 'होश नहीं', 'भ्रम', 'पहचान नहीं'])
   return { symptoms: found, severity, since, kalAmbiguous, redFlag }
-}
-
-export function symptomLabels(list) {
-  return (list || []).map((s) => s.label).join(', ')
 }
 
 /**
@@ -250,8 +246,8 @@ export function parseTimeFromSpeech(text) {
 // Includes common Roman Hindi + Bhojpuri/Awadhi variants.
 const YES_WORDS = [
   'हाँ', 'हां', 'हा', 'हाँ जी', 'जी हाँ', 'सही है', 'सही', 'बिल्कुल', 'बिलकुल',
-  'haan', 'han', 'ha', 'ji haan', 'sahi hai', 'sahi', 'theek hai',
-  'हँ', 'हौ', 'अच्छा', 'ठीक है',
+  'haan', 'han', 'ha', 'ji haan', 'sahi hai', 'sahi',
+  'हँ', 'हौ',
 ]
 const NO_WORDS = [
   'नहीं', 'नही', 'नहीं है', 'गलत है', 'गलत', 'नहीं जी',

@@ -29,9 +29,9 @@ export function hasAnyWordEn(text, words) {
 export const SYMPTOMS_EN = [
   { key: 'bukhaar', label: 'Fever', words: ['fever', 'temperature', 'high temperature'] },
   { key: 'khaansi', label: 'Cough', words: ['cough', 'coughing'] },
-  { key: 'sardi', label: 'Cold', words: ['cold', 'runny nose', 'blocked nose', 'stuffy nose'] },
+  { key: 'sardi', label: 'Cold', words: ['have a cold', 'caught a cold', 'got a cold', 'runny nose', 'blocked nose', 'stuffy nose'] },
   { key: 'sir-dard', label: 'Headache', words: ['headache', 'head hurts', 'head pain', 'pain in my head'] },
-  { key: 'pet-dard', label: 'Stomach pain', words: ['stomach pain', 'stomach ache', 'tummy pain', 'tummy ache', 'pain in my stomach', 'abdominal pain'] },
+  { key: 'pet-dard', label: 'Stomach pain', words: ['stomach pain', 'stomach ache', 'tummy pain', 'tummy ache', 'pain in my stomach', 'abdominal pain', 'stomach hurts'] },
   { key: 'seene-dard', label: 'Chest pain', words: ['chest pain', 'pain in my chest', 'chest hurts'] },
   { key: 'saans', label: 'Difficulty breathing', words: ['difficulty breathing', 'breathlessness', 'shortness of breath', 'breathing problem', 'trouble breathing', 'cannot breathe', "can't breathe"] },
   { key: 'chakkar', label: 'Dizziness', words: ['dizzy', 'dizziness', 'lightheaded', 'light-headed'] },
@@ -41,8 +41,8 @@ export const SYMPTOMS_EN = [
   { key: 'dard', label: 'Body pain', words: ['body pain', 'body ache', 'pain all over'] },
   { key: 'gale', label: 'Sore throat', words: ['sore throat', 'throat pain', 'throat hurts'] },
   { key: 'bhukh', label: 'Loss of appetite', words: ['loss of appetite', 'no appetite', 'not hungry', "don't feel hungry", 'no hunger'] },
-  { key: 'ghutne-dard', label: 'Knee / joint pain', words: ['knee pain', 'joint pain', 'pain in my knee', 'knees hurt'] },
-  { key: 'kamar-dard', label: 'Back pain', words: ['back pain', 'backache', 'pain in my back'] },
+  { key: 'ghutne-dard', label: 'Knee / joint pain', words: ['knee pain', 'joint pain', 'pain in my knee', 'knees hurt', 'knee hurts', 'leg hurts'] },
+  { key: 'kamar-dard', label: 'Back pain', words: ['back pain', 'backache', 'pain in my back', 'back hurts'] },
   { key: 'soojan', label: 'Swelling', words: ['swelling', 'swollen', 'puffiness'] },
   { key: 'sunnapan', label: 'Numbness', words: ['numbness', 'numb', 'tingling'] },
   { key: 'kabz', label: 'Constipation', words: ['constipation', 'constipated', 'hard stool'] },
@@ -52,7 +52,7 @@ export const SYMPTOMS_EN = [
   { key: 'khujli', label: 'Itching / rash', words: ['itching', 'itch', 'rash', 'rashes'] },
   { key: 'kaan-aankh', label: 'Ear / eye trouble', words: ['ear pain', 'eye pain', 'ear trouble', 'eye trouble', 'earache', 'eye irritation'] },
   { key: 'bp-sugar', label: 'High BP / sugar', words: ['high bp', 'high blood pressure', 'bp is high', 'bp high', 'sugar is high', 'sugar high', 'high sugar', 'blood sugar high'] },
-  { key: 'thand', label: 'Chills', words: ['chills', 'shivering', 'feeling cold'] },
+  { key: 'thand', label: 'Chills', words: ['chills', 'shivering', 'feeling cold', 'feel cold', 'am cold'] },
   { key: 'balgam', label: 'Phlegm', words: ['phlegm', 'mucus'] },
   { key: 'chheenk', label: 'Sneezing', words: ['sneezing', 'sneeze', 'sneezes'] },
   { key: 'behosh', label: 'Fainting / confusion', words: ['fainting', 'fainted', 'faint', 'confusion', 'confused', 'blackout', 'unconscious'] },
@@ -123,10 +123,6 @@ export function parseSymptomEn(text) {
   return { symptoms: found, severity, since, kalAmbiguous: false, redFlag }
 }
 
-export function symptomLabelsEn(list) {
-  return (list || []).map((s) => s.label).join(', ')
-}
-
 // ---------- Time parsing ----------
 /**
  * Parse a spoken English time → "HH:MM" or null (never guess a default).
@@ -175,6 +171,10 @@ export function parseTimeEn(text) {
     const marker = withMarker[2].toLowerCase()
     if (marker === 'pm') h = h % 12 + 12
     else if (marker === 'am') h = h % 12
+    else if (marker === "o'clock" && h <= 12) {
+      if (/\bevening\b|\bnight\b|\bafternoon\b/.test(t)) h = h === 12 ? 12 : h + 12
+      else if (/\bmorning\b/.test(t)) h = h === 12 ? 0 : h
+    }
     return `${String(h).padStart(2, '0')}:00`
   }
   // "8 in the morning" / "8 in the evening" / "9 at night"
@@ -220,14 +220,6 @@ export function extractMedNameEn(text) {
   t = t.replace(/\d+/g, ' ')
   t = t.replace(NAME_STRIP_EN, ' ')
   return t.replace(/\s+/g, ' ').trim()
-}
-
-export function findMedBySpeechEn(meds, text) {
-  const t = normalizeEn(text)
-  return meds.find((med) => {
-    const words = normalizeEn(med.name).split(/\s+/)
-    return words.some((w) => w.length > 1 && hasWordEn(t, w))
-  })
 }
 
 // ---------- 12-hour English time display ----------

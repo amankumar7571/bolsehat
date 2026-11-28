@@ -20,6 +20,12 @@ export const SEED_MEDS = [
   { id: 'vitamin', name: 'विटामिन की गोली', time: '21:00', note: 'रात' },
 ]
 
+// One huge stored string can exhaust the ~5 MB localStorage quota and
+// block all later saves, and TTS would try to speak it.
+export const MAX_MED_NAME_LENGTH = 100
+export const MAX_SYMPTOM_FIELD_LENGTH = 100
+export const MAX_ALERT_TEXT_LENGTH = 500
+
 /** The three seed medicines are demo data (labelled as such in the app). */
 export function isSeedMedId(id) {
   return id === 'bp' || id === 'diabetes' || id === 'vitamin'
@@ -44,8 +50,8 @@ export function todayKey(date = new Date()) {
 export function isValidMed(m) {
   return (
     m && typeof m === 'object' &&
-    typeof m.id === 'string' && m.id.length > 0 &&
-    typeof m.name === 'string' && m.name.trim().length > 0 &&
+    typeof m.id === 'string' && m.id.length > 0 && m.id.length <= 100 &&
+    typeof m.name === 'string' && m.name.trim().length > 0 && m.name.length <= MAX_MED_NAME_LENGTH &&
     typeof m.time === 'string' && TIME_RE.test(m.time)
   )
 }
@@ -143,8 +149,12 @@ export function isValidSymptom(v) {
     Array.isArray(v.symptoms) &&
     // label is display-only (derived from key + active language); old
     // stored symptoms keep theirs, new ones may omit it — key is required.
-    v.symptoms.every((s) => s && typeof s.key === 'string' && (s.label === undefined || typeof s.label === 'string')) &&
-    typeof v.severity === 'string' && typeof v.since === 'string' &&
+    v.symptoms.every((s) =>
+      s && typeof s.key === 'string' && s.key.length <= MAX_SYMPTOM_FIELD_LENGTH &&
+      (s.label === undefined || (typeof s.label === 'string' && s.label.length <= MAX_SYMPTOM_FIELD_LENGTH))
+    ) &&
+    typeof v.severity === 'string' && v.severity.length <= MAX_SYMPTOM_FIELD_LENGTH &&
+    typeof v.since === 'string' && v.since.length <= MAX_SYMPTOM_FIELD_LENGTH &&
     typeof v.redFlag === 'boolean' &&
     (v.date === undefined || typeof v.date === 'string')
   )
@@ -166,8 +176,10 @@ export function isValidAlerts(v) {
     v.every(
       (a) =>
         a && typeof a === 'object' &&
-        typeof a.id === 'string' && typeof a.kind === 'string' &&
-        typeof a.text === 'string' && typeof a.time === 'string' &&
+        typeof a.id === 'string' && a.id.length <= 100 &&
+        typeof a.kind === 'string' && a.kind.length <= 100 &&
+        typeof a.text === 'string' && a.text.length <= MAX_ALERT_TEXT_LENGTH &&
+        typeof a.time === 'string' &&
         ['pending', 'shared', 'acknowledged'].includes(a.status) &&
         // acknowledgedAt is set when family acknowledgement is marked;
         // old stored alerts (before this field existed) have none.
@@ -256,7 +268,7 @@ export function pruneCheckins(checkins, days = RETENTION_DAYS) {
 /**
  * Keep only the last 90 days of alerts. Alerts with a createdAt date are
  * pruned by it; old alerts without one are kept (their age is unknown)
- * but the 20-item cap in the app still bounds the list.
+ * but the app-side cap still bounds the list.
  */
 export function pruneAlerts(alerts, days = RETENTION_DAYS) {
   if (!Array.isArray(alerts)) return []

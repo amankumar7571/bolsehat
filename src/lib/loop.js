@@ -21,16 +21,15 @@ export const LOOP_STATES = {
   WAITING: 'waiting',
 }
 
-export function isLoopActive(state) {
-  return state !== LOOP_STATES.IDLE
-}
+export const RESUME_MAX_ATTEMPTS = 6
 
 /**
  * Pure transition: (state, event) → { state, action }.
  * Events: {type:'start'} (mic tapped / resume timer fired),
- * {type:'heard'} (a transcript arrived), {type:'ttsStart'},
- * {type:'ttsEnd'}, {type:'timeout'} (silence timeout),
+ * {type:'heard'} (a transcript arrived), {type:'ttsEnd'},
  * {type:'stop'} (user tapped Stop), {type:'error', kind:'hard'|'soft'}.
+ * The 20-second silence timeout in App.jsx calls stopListening(true),
+ * which sends {type:'stop'}.
  * Hard errors are mic-denied / service-not-allowed / audio-capture:
  * the loop ends. Soft errors (no-speech, network, generic) let the app
  * speak a retry and then resume from ttsEnd.
@@ -43,9 +42,6 @@ export function loopNext(state, event) {
     case 'heard':
       if (state !== LOOP_STATES.LISTENING) return { state, action: 'none' }
       return { state: LOOP_STATES.SPEAKING, action: 'none' }
-    case 'ttsStart':
-      if (state !== LOOP_STATES.SPEAKING) return { state, action: 'none' }
-      return { state, action: 'none' }
     case 'ttsEnd':
       // The ONLY restart trigger: a TTS utterance finished while the loop
       // was live. WAITING counts too: a second utterance (e.g. a reminder
@@ -53,11 +49,6 @@ export function loopNext(state, event) {
       // idle, and never while still speaking.
       if (state === LOOP_STATES.SPEAKING || state === LOOP_STATES.WAITING) {
         return { state: LOOP_STATES.WAITING, action: 'restart-listen' }
-      }
-      return { state, action: 'none' }
-    case 'timeout':
-      if (state === LOOP_STATES.LISTENING || state === LOOP_STATES.WAITING) {
-        return { state: LOOP_STATES.IDLE, action: 'show-tap-again' }
       }
       return { state, action: 'none' }
     case 'stop':
@@ -71,4 +62,23 @@ export function loopNext(state, event) {
     default:
       return { state, action: 'none' }
   }
+}
+
+/**
+ * Logic for the tryResume loop in App.jsx.
+ * Encodes whether to start the microphone, wait/retry, or stop.
+ * Returns:
+ * - 'none': no loop mode active (do nothing).
+ * - 'end': end loop silently (max failures or wrong state).
+ * - 'retry': hardware/TTS busy; wait and try again.
+ * - 'end-message': retry budget exhausted; end and notify user.
+ * - 'listen': safe to invoke listen().
+ */
+export function resumeDecision({ mode, voiceFails, state, speaking, hasRecog, listening, attempts }) {
+  if (!mode) return 'none'
+  if (voiceFails >= 2 || state !== LOOP_STATES.WAITING) return 'end'
+  if (speaking || hasRecog || listening) {
+    return attempts < RESUME_MAX_ATTEMPTS ? 'retry' : 'end-message'
+  }
+  return 'listen'
 }

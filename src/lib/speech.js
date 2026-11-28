@@ -22,6 +22,9 @@ export function isSpeaking() {
   return speaking
 }
 
+// Track the timer for the most recent speak() call to ensure it can be cleared.
+let activeTimerId = null
+
 function findVoice(langKey, voices) {
   const prefix = langKey === 'en' ? 'en' : 'hi'
   return voices.find((v) => v.lang && v.lang.toLowerCase().startsWith(prefix)) || null
@@ -47,6 +50,16 @@ function langKey(lang) {
 }
 
 /**
+ * Estimates duration of speech in ms based on character count at rate 0.9.
+ * Roughly 100ms per character + 2000ms buffer, clamped [4000, 30000].
+ */
+export function estimateSpeakMs(text) {
+  const len = (text || '').length
+  const ms = (len * 100) + 2000
+  return Math.min(30000, Math.max(4000, ms))
+}
+
+/**
  * 'hindi' | 'english' (a matching voice exists) | 'fallback' (no matching
  * voice — the browser default will read the text) | 'none' (no TTS).
  * Defaults to Hindi so old callers keep working.
@@ -69,28 +82,61 @@ export function voiceStatus(lang = 'hi') {
  * breaks the handler that called it. Returns false if speaking failed.
  */
 export function speak(text, lang = 'hi', onEnd) {
-  const done = () => { if (typeof onEnd === 'function') { try { onEnd() } catch { /* ignore */ } } }
+  // Clear any existing fallback timer from a previous call.
+  if (activeTimerId) {
+    clearTimeout(activeTimerId)
+    activeTimerId = null
+  }
+
+  let fired = false
+  let timerId = null
+
+  const done = () => {
+    if (fired) return
+    fired = true
+    if (timerId) clearTimeout(timerId)
+    if (activeTimerId === timerId) activeTimerId = null
+    speaking = false
+    if (typeof onEnd === 'function') {
+      try { onEnd() } catch { /* ignore */ }
+    }
+  }
+
   try {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) { done(); return false }
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      done()
+      return false
+    }
+
+    // Cancel previous speech. Note: in some browsers this might trigger 
+    // the previous utterance's onend/onerror, which our 'fired' flag handles.
     window.speechSynthesis.cancel()
+
     const u = new SpeechSynthesisUtterance(text)
     const key = langKey(lang)
     u.lang = key === 'en' ? 'en-IN' : 'hi-IN'
     u.rate = 0.9
     u.pitch = 1
+
     if (!searchedVoices[key]) {
       const voices = window.speechSynthesis.getVoices()
       cachedVoices[key] = findVoice(key, voices)
       searchedVoices[key] = true
     }
     if (cachedVoices[key]) u.voice = cachedVoices[key]
+
     u.onstart = () => { speaking = true }
-    u.onend = () => { speaking = false; done() }
-    u.onerror = () => { speaking = false; done() }
+    u.onend = done
+    u.onerror = done
+
+    // Set fallback timer to ensure onEnd always fires even if engine stalls.
+    const ms = estimateSpeakMs(text)
+    timerId = setTimeout(done, ms)
+    activeTimerId = timerId
+
     window.speechSynthesis.speak(u)
     return true
   } catch {
-    speaking = false
     done()
     return false
   }
