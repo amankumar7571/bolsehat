@@ -107,3 +107,52 @@ test('storage: log pruning keeps 30 days', () => {
   assert.equal(pruned['2026-01-01'], undefined)
   assert.ok(pruned['2026-11-28'])
 })
+
+test('numbers 31-59: since counts and minutes no longer read wrong', () => {
+  assert.equal(parseSymptom('इकतीस दिन से बुखार है').since, '31 दिन से')
+  assert.equal(parseSymptom('बत्तीस दिन से खाँसी है').since, '32 दिन से')
+  assert.equal(parseSymptom('उनसठ दिन से बुखार है').since, '59 दिन से')
+  assert.equal(parseTimeFromSpeech('नौ बजकर बत्तीस मिनट'), '09:32')
+  assert.equal(parseTimeFromSpeech('8 बजे 30 मिनट'), '08:30')
+  assert.equal(parseTimeFromSpeech('८ बजे ३० मिनट'), '08:30')
+})
+
+test('midnight rule applies in the colon and fraction branches too', () => {
+  assert.equal(parseTimeFromSpeech('रात 12:30'), '00:30')
+  assert.equal(parseTimeFromSpeech('रात साढ़े बारह बजे'), '00:30')
+  assert.equal(parseTimeFromSpeech('रात सवा बारह बजे'), '00:15')
+  assert.equal(parseTimeFromSpeech('रात पौने एक बजे'), '00:45')
+  assert.equal(parseTimeFromSpeech('दोपहर 12:30'), '12:30')
+  assert.equal(parseTimeFromSpeech('रात 12 बजे'), '00:00')
+})
+
+test('bare words no longer invert meaning or fire a red flag', () => {
+  assert.equal(parseSymptom('मुझे भूख लगी है').symptoms.length, 0, 'hunger is not loss of appetite')
+  const heavy = parseSymptom('सीने में भारीपन है')
+  assert.equal(heavy.symptoms.length, 0, 'heaviness is not chest pain')
+  assert.equal(heavy.redFlag, false, 'and it must not take the red-flag path')
+  assert.equal(parseSymptom('मेरा गला सूख रहा है').symptoms.length, 0)
+  assert.equal(parseSymptom('पेट फूला हुआ है').symptoms.length, 0)
+  assert.equal(parseSymptom('कमर में अकड़न है').symptoms.length, 0)
+  assert.equal(parseSymptom('मुझे बार-बार पेशाब आ रहा है').symptoms.length, 0)
+  // The real phrases still match.
+  assert.ok(parseSymptom('मुझे भूख नहीं लग रही').symptoms.some((s) => s.key === 'bhukh'))
+  assert.ok(parseSymptom('सीने में दर्द है').symptoms.some((s) => s.key === 'seene-dard'))
+  assert.ok(parseSymptom('पेशाब में जलन है').symptoms.some((s) => s.key === 'peshab-jalan'))
+})
+
+test('Roman Hinglish symptoms parse like Devanagari', () => {
+  assert.ok(parseSymptom('sir me dard hai').symptoms.some((s) => s.key === 'sir-dard'))
+  assert.ok(parseSymptom('mujhe bukhar hai').symptoms.some((s) => s.key === 'bukhaar'))
+  assert.ok(parseSymptom('mujhe khaasi hai').symptoms.some((s) => s.key === 'khaansi'))
+  assert.ok(parseSymptom('pet me dard hai').symptoms.some((s) => s.key === 'pet-dard'))
+  assert.ok(parseSymptom('mujhe chakkar aa raha hai').symptoms.some((s) => s.key === 'chakkar'))
+  assert.ok(parseSymptom('mujhe ulti aa rahi hai').symptoms.some((s) => s.key === 'ulti'))
+})
+
+test('tag-ना does not cancel a confirmation', () => {
+  assert.equal(parseYesNo('ले ली ना?'), null, 'tag-question ना is not "no"')
+  assert.notEqual(parseYesNo('ले ली ना?'), 'no')
+  assert.equal(parseYesNo('नहीं, गलत है'), 'no')
+  assert.equal(parseYesNo('हाँ, सही है'), 'yes')
+})
