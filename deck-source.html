@@ -56,16 +56,17 @@ td.t { font-weight: bold; color: #0b6e5a; white-space: nowrap; }
   <p class="kicker">Scaler × Wispr Flow — Round 2 • Healthcare Track</p>
   <div class="title-block">
     <h1>बोलसेहत <span class="accent">BolSehat</span></h1>
-    <p class="sub">Voice-first medication + symptom companion<br>for elderly Hindi-speaking India</p>
-    <p class="lede" style="margin-top:6mm; max-width: 225mm;">The elder speaks; the app listens, reads back what it heard, and only then acts — in Hindi. No typing, no small text, no account.</p>
+    <p class="sub">Voice-first medication + symptom companion<br>for elderly Hindi- and English-speaking India</p>
+    <p class="lede" style="margin-top:6mm; max-width: 225mm;">The elder speaks; the app listens, reads back what it heard, and only then acts — in Hindi or English. No typing, no small text, no account.</p>
   </div>
   <div class="fact-strip">
     <div class="fact"><b>Web app prototype</b>React + Vite — runs in the browser, nothing to install beyond Docker</div>
-    <div class="fact"><b>Voice = the product</b>Browser Web Speech API (hi-IN) — Chrome / Edge, online</div>
+    <div class="fact"><b>Voice = the product</b>Browser Web Speech API (hi-IN + en-IN) — Chrome / Edge, online; one-tap Hindi/English toggle in the header</div>
     <div class="fact"><b>Zero backend</b>No account, no server, no API keys, no tracking</div>
-    <div class="fact"><b>On-device only</b>Health data stays in this browser’s localStorage</div>
+    <div class="fact"><b>Health data stays on-device</b>Voice audio goes to Google’s speech service when you speak</div>
   </div>
-  <div class="note" style="margin-top:7mm;">Built voice-first, by voice — drafted with Wispr Flow; the app runs on browser Web Speech API (hi-IN), zero keys, zero backend. <b>There is no Flow API integration in the app</b> — Wispr Flow was the build tool, not a component of the product.</div>
+  <p class="lede" style="margin-top:5mm;">Try it live: <b>https://bolsehat.netlify.app/</b> — Chrome, online, nothing to install.</p>
+  <div class="note" style="margin-top:7mm;">Built voice-first, by voice — drafted with Wispr Flow; the app runs on browser Web Speech API (hi-IN + en-IN), zero keys, zero backend. <b>There is no Flow API integration in the app</b> — Wispr Flow was the build tool, not a component of the product.</div>
   <div class="footer"><span>BolSehat • Scaler × Wispr Flow — Round 2 • Healthcare track</span><span><b>Prototype — not a medical device</b> &nbsp;·&nbsp; <span class="pageno">1 / 8</span></span></div>
 </div>
 
@@ -102,20 +103,20 @@ td.t { font-weight: bold; color: #0b6e5a; white-space: nowrap; }
       <h2>The elder — 60+, on daily medicines</h2>
       <ul>
         <li>Blood pressure, diabetes or heart conditions — daily doses, every day, for years.</li>
-        <li>Speaks Hindi (often mixed with Hinglish and dialect words). Reads little or no English.</li>
+        <li>Speaks Hindi or English (Hindi often mixed with Hinglish and dialect words). Reads little or no English — or prefers speaking to reading.</li>
         <li>They speak; they never type. Big buttons, large text, everything read aloud.</li>
       </ul>
       <h2>The adult child — working in a city</h2>
       <ul>
         <li>Currently has no way to know whether a dose was taken — until something goes wrong.</li>
-        <li>Gets a quiet confirmation instead of a worried call, and a red-flag alert they can act on (see slide 4).</li>
+        <li>Gets a quiet confirmation instead of a worried call — every taken dose has a share button, so the elder can send that dose’s confirmation to the family — and a red-flag alert they can act on (see slide 4).</li>
       </ul>
     </div>
     <div class="col">
       <h2>How it starts</h2>
       <ul>
         <li>Medicines are added once — by voice or by form, name + time — then the elder only speaks.</li>
-        <li>Demo starter set, already in the app: <span class="hindi">बीपी की गोली — सुबह 8:00 बजे · डायबिटीज की दवाई — दोपहर 2:00 बजे · विटामिन की गोली — रात 9:00 बजे</span>.</li>
+        <li>Demo starter set, already in the app: <span class="hindi">बीपी की गोली — सुबह 8:00 बजे · डायबिटीज की दवाई — दोपहर 2:00 बजे · विटामिन की गोली — रात 9:00 बजे</span>. In English mode the same set shows as BP tablet — 8:00 AM · Diabetes medicine — 2:00 PM · Vitamin tablet — 9:00 PM.</li>
         <li>No account to create, nothing to sign up for — the app opens and works.</li>
       </ul>
       <div class="note"><b>Demo persona:</b> “Ram ji, 72 — BP + diabetes.” One named person, one daily routine. The pilot goal is to reach <b>one lakh users in two years</b> — <span class="tag warn-tag">PILOT GOAL (Round 1 draft)</span> one lakh families who stop worrying every evening. A goal to earn, not a result to claim.</div>
@@ -130,22 +131,23 @@ td.t { font-weight: bold; color: #0b6e5a; white-space: nowrap; }
   <h1>Speak, confirm, <span class="accent">then</span> act</h1>
   <div class="cols">
     <div class="col">
-      <div class="flow-step"><b class="n">1 · Log a dose by voice.</b> <span class="hindi">“मैंने बीपी की गोली ले ली”</span> — the app reads back <span class="hindi">“आपने कहा — बीपी की गोली ले ली है। क्या यह सही है?”</span> Only <span class="hindi">हाँ</span> (voice or button) logs the dose. A bare <span class="hindi">“दवाई ले ली”</span> is never guessed: several doses left → the app speaks the remaining names and asks <span class="hindi">कौन सी दवाई</span> (answer by voice, or tap that medicine’s big button); exactly one left → it confirms that one directly; none left → it says the day’s doses are already logged. Nothing is ever logged unconfirmed. Tap <span class="hindi">“ले ली ✓”</span> asks first too. Undo any dose (<span class="hindi">“हटाइए”</span>); delete any medicine separately.</div>
-      <div class="flow-step"><b class="n">2 · Ask what is left.</b> <span class="hindi">“आज की कौन सी दवाई बची है?”</span> — the app speaks the remaining doses, and shows remaining and missed doses on screen, in 12-hour Hindi (<span class="hindi">सुबह 8:00 बजे, दोपहर 2:00 बजे, रात 9:00 बजे</span>). If no medicine is added at all, the app says so plainly — it never claims “all taken” when the list is empty.</div>
-      <div class="flow-step"><b class="n">3 · Describe a symptom.</b> <b>29 symptoms</b> understood (<span class="hindi">बुखार, खाँसी, सीने में दर्द, साँस लेने में तकलीफ, चक्कर, बेहोशी/भ्रम…</span>). At most <b>two</b> clarifying questions — <span class="hindi">कब से, कितना तेज़</span> — re-asked when unanswered; <span class="hindi">“कल”</span> is clarified (yesterday or tomorrow), never guessed. The summary is confirmed by the user (on-screen <span class="hindi">हाँ / नहीं</span> or voice) <b>before Share / Copy unlock</b>, and it persists across reloads.</div>
-      <div class="flow-step"><b class="n">4 · Add a medicine + evening check-in.</b> Voice add confirms name + time; if no time is heard the app asks for it — it never silently stores 08:00. Duplicate names are blocked. Evening <span class="hindi">“आज कैसा रहा?”</span> — voice (<span class="hindi">अच्छा / ठीक-ठाक / खराब</span>) or three big buttons; spoken acknowledgement; today’s mood saved in the log.</div>
-      <div class="flow-step"><b class="n">5 · When voice fails.</b> After <b>2 consecutive failed listens</b> (no speech, error, timeout, no match) — three big buttons: <span class="hindi">हाँ / नहीं / मदद चाहिए</span>. <span class="hindi">“मदद चाहिए”</span> shares a family alert. Big <span class="hindi">हाँ / नहीं</span> buttons sit beside every read-back; typing always works too.</div>
+      <div class="flow-step"><b class="n">1 · Log a dose by voice.</b> <span class="hindi">“मैंने बीपी की गोली ले ली”</span> — the app reads back <span class="hindi">“आपने कहा — बीपी की गोली ले ली है। क्या यह सही है?”</span> Only <span class="hindi">हाँ</span> (voice or button) logs the dose. In English mode the same flow runs in English (“I took my BP tablet” → “Yes”). A bare <span class="hindi">“दवाई ले ली”</span> is never guessed: several doses left → the app speaks the remaining names and asks <span class="hindi">कौन सी दवाई</span> (answer by voice, or tap that medicine’s big button); exactly one left → it confirms that one directly; none left → it says the day’s doses are already logged. Nothing is ever logged unconfirmed. Tap <span class="hindi">“ले ली ✓”</span> asks first too. Undo any dose (<span class="hindi">“हटाइए”</span>); delete any medicine separately.</div>
+      <div class="flow-step"><b class="n">2 · Ask what is left.</b> <span class="hindi">“आज की कौन सी दवाई बची है?”</span> — the app speaks the remaining doses, and shows remaining and missed doses on screen, in 12-hour time in the current language (<span class="hindi">सुबह 8:00 बजे, दोपहर 2:00 बजे, रात 9:00 बजे</span>). If no medicine is added at all, the app says so plainly — it never claims “all taken” when the list is empty.</div>
+      <div class="flow-step"><b class="n">3 · Describe a symptom.</b> <b>29 symptoms</b> understood, in Hindi or English (<span class="hindi">बुखार, खाँसी, सीने में दर्द, साँस लेने में तकलीफ, चक्कर, बेहोशी/भ्रम…</span>). Usually <b>two</b> clarifying questions — <span class="hindi">कब से, कितना तेज़</span> — re-asked when unanswered; three if <span class="hindi">“कल”</span> needs clarifying (yesterday or tomorrow), never guessed. The summary is confirmed by the user (on-screen <span class="hindi">हाँ / नहीं</span> or voice) <b>before Share / Copy unlock</b>, and it persists across reloads.</div>
+      <div class="flow-step"><b class="n">4 · Add a medicine + evening check-in.</b> Voice add confirms name + time; if no time is heard the app asks for it — it never silently stores 08:00. The form time starts empty and also confirms before saving — nothing is saved without a time. Duplicate names are blocked. Evening <span class="hindi">“आज कैसा रहा?”</span> — voice (<span class="hindi">अच्छा / ठीक-ठाक / खराब</span>) or three big buttons; the mood is confirmed before saving and can be corrected by choosing again; spoken acknowledgement; today’s mood saved in the log.</div>
+      <div class="flow-step"><b class="n">5 · When voice fails.</b> After <b>2 consecutive failed listens</b> (no speech, error, timeout, no match) — three big buttons: <span class="hindi">हाँ / नहीं / मदद चाहिए</span>. <span class="hindi">“मदद चाहिए”</span> shares a family alert. Big <span class="hindi">हाँ / नहीं</span> buttons sit beside every read-back; typing always works too. After each spoken reply the app listens again on its own — tap the mic once and just talk; <span class="hindi">“रुकिए”</span> (or silence) stops it.</div>
     </div>
     <div class="col col-narrow">
       <h2>Family alerts — shared, never sent</h2>
       <ul>
-        <li>A red flag — chest pain, breathlessness, very high fever, fainting/confusion, BP/sugar rising — a dose 15 minutes overdue or a “खराब” check-in creates an in-app alert.</li>
-        <li><b>Nothing is ever sent automatically.</b> Tap <span class="hindi">“परिवार को अलर्ट भेजिए”</span> to share it (share sheet, or copy → WhatsApp). Not SMS, not a call — no backend, so SMS / calls are impossible here. <span class="hindi">“परिवार ने देख लिया”</span> is tracked in-app.</li>
+        <li>A red flag — chest pain, breathlessness, very high fever, fainting/confusion, BP/sugar rising — a dose 15 minutes overdue, a “खराब” check-in, or a “मदद चाहिए” call creates an in-app alert.</li>
+        <li><b>Nothing is ever sent automatically.</b> Tap <span class="hindi">“परिवार को अलर्ट भेजिए”</span> to share (share sheet, or copy → WhatsApp) — no SMS, no calls, no backend. Copy means copied, not sent. <span class="hindi">“परिवार ने देख लिया”</span> is tracked in-app.</li>
       </ul>
-      <h2>Reminders &amp; when voice fails</h2>
+      <h2>Language, reminders &amp; when voice fails</h2>
       <ul>
-        <li><b>Spoken reminders, once per dose</b> — plus optional browser notifications (<span class="hindi">“🔔 सूचना चालू कीजिए”</span>, permission-based), same once-per-dose guard. App-open only, no server alarm; denied / unsupported → voice-only.</li>
-        <li><span class="hindi">“रुकिए”</span> stop + 20-second timeout. Mic denied → Hindi guidance; offline → “internet needed”.</li>
+        <li><b>Language toggle — one tap in the header</b> switches the whole app to English (UI + en-IN voice + English parsing); choice persists; Hindi is the default.</li>
+        <li><b>Spoken reminders, once per dose</b> — plus optional browser notifications (<span class="hindi">“🔔 सूचना चालू कीजिए”</span>, permission-based). App-open only, no server alarm; denied / unsupported → voice-only.</li>
+        <li><span class="hindi">“रुकिए”</span> stop + 20-second timeout. Mic denied → guidance in the current language.</li>
       </ul>
     </div>
   </div>
@@ -158,9 +160,9 @@ td.t { font-weight: bold; color: #0b6e5a; white-space: nowrap; }
   <h1>Three targets — <span class="accent">measured, not claimed</span></h1>
   <p class="lede">No pilot has run yet. Nothing on this slide is a measured result — these are the targets a pilot will be judged against, and exactly how each will be measured.</p>
   <div class="stat-row">
-    <div class="stat"><div class="num">80%+</div><div class="lbl">of scheduled doses confirmed by voice each week — by week 12</div><div class="how"><span class="tag warn-tag">PILOT TARGET</span><br>Measured: weekly voice-confirmed share of scheduled doses, against each user’s own first week (the app logs every dose).</div></div>
-    <div class="stat"><div class="num">90%</div><div class="lbl">of red-flag alerts acknowledged by a family member within 10 minutes</div><div class="how"><span class="tag warn-tag">PILOT TARGET</span><br>Measured: in-app acknowledgement — family taps “परिवार ने देख लिया”, and the app records the acknowledgement time (<code>acknowledgedAt</code>, shown in 12-hour Hindi in the alert log).</div></div>
-    <div class="stat"><div class="num">3 mo</div><div class="lbl">elders still answering the app daily after three months</div><div class="how"><span class="tag warn-tag">PILOT TARGET</span><br>Measured: daily dose-log + evening check-in activity over 3 months (retention, from the Round 1 draft).</div></div>
+    <div class="stat"><div class="num">80%+</div><div class="lbl">of scheduled doses confirmed by voice each week — by week 12</div><div class="how"><span class="tag warn-tag">PILOT TARGET</span><br>Measured: weekly voice-confirmed share of scheduled doses — every logged dose records its source (voice or tap) and time, and the log is kept 90 days — against each user’s own first week.</div></div>
+    <div class="stat"><div class="num">90%</div><div class="lbl">of red-flag alerts acknowledged by a family member within 10 minutes</div><div class="how"><span class="tag warn-tag">PILOT TARGET</span><br>Measured: acknowledgement tapped in the app on the elder’s device — family taps “परिवार ने देख लिया”, and the app records the acknowledgement time (<code>acknowledgedAt</code>, shown in 12-hour time in the alert log). Honest limit: a family member who is not holding the device cannot tap it.</div></div>
+    <div class="stat"><div class="num">3 mo</div><div class="lbl">elders still answering the app daily after three months</div><div class="how"><span class="tag warn-tag">PILOT TARGET</span><br>Measured: daily dose-log + evening check-in activity over 3 months — the log is kept 90 days, so the full window is measurable (retention, from the Round 1 draft).</div></div>
   </div>
   <div class="note">With BolSehat, the family gets a quiet confirmation instead of a worried call, and a red flag reaches them in minutes instead of days — <b>that is the change the pilot must prove</b>, not a result we claim today. If the pilot misses a target, the target — not the data — is what changes.</div>
   <div class="footer"><span>BolSehat • Scaler × Wispr Flow — Round 2 • Healthcare track</span><span><b>Prototype — not a medical device</b> &nbsp;·&nbsp; <span class="pageno">5 / 8</span></span></div>
@@ -176,17 +178,17 @@ td.t { font-weight: bold; color: #0b6e5a; white-space: nowrap; }
       <h2>Guardrails in the build</h2>
       <ul>
         <li><b>It never diagnoses.</b> No diagnosis, no medicine advice — only general guidance (<span class="hindi">पानी पीजिए, आराम कीजिए</span>) and “inform family / see a doctor”.</li>
-        <li><b>It always confirms first.</b> Every dose and every symptom summary is read back; <span class="hindi">हाँ / नहीं</span> is required before anything is recorded or shared.</li>
+        <li><b>It always confirms first.</b> Doses, symptom summaries, check-in mood and added medicines are confirmed before recording; alerts are shared only when you tap share.</li>
         <li><b>Serious symptoms go to a human.</b> A confirmed red flag creates a family alert to share — the app does not handle it itself.</li>
-        <li><b>Alerts stay rare and real.</b> Alerts come only from confirmed red flags, missed doses, or a “खराब” evening check-in — so families do not learn to ignore them.</li>
+        <li><b>Alerts stay rare and real.</b> Alerts come from confirmed red flags, missed doses, a “खराब” evening check-in, or a “मदद चाहिए” call for help — so families do not learn to ignore them.</li>
       </ul>
     </div>
     <div class="col">
       <h2>Limits, stated plainly</h2>
       <ul>
-        <li><b>Voice works only in Chrome / Edge, online.</b> Audio goes to Google’s speech service; no offline voice; Firefox has no recognition. Dialect and noise raise error rates — mitigated by keyword matching, re-asking, and big buttons.</li>
-        <li><b>On-device only.</b> No account, no server, no keys, no tracking; data lives in this browser’s localStorage; the dose log is pruned to the last 30 days.</li>
-        <li><b>Erase is yours.</b> <span class="hindi">“मेरी सारी जानकारी मिटाइए”</span> (confirmed) wipes all stored data — medicines, log, symptom summary, check-ins, alerts — and the list stays empty afterwards. First-run onboarding explains the four steps plus the privacy / medical disclaimer; the same note stays in the footer.</li>
+        <li><b>Voice works only in Chrome / Edge, online</b> (hi-IN + en-IN). Audio goes to Google’s speech service; no offline voice; Firefox has no recognition. Dialect and noise raise error rates — mitigated by keyword matching, re-asking, and big buttons.</li>
+        <li><b>Health data stays on-device; voice audio goes to Google’s speech service when you speak.</b> No account, no server, no keys; data lives in this browser’s localStorage; the dose log is kept 90 days. Fonts are system fonts — no Google Fonts ping. Shared device, no lock: anyone holding the phone can see, share or wipe the data.</li>
+        <li><b>Erase is yours.</b> <span class="hindi">“मेरी सारी जानकारी मिटाइए”</span> (confirmed) wipes all stored data — medicines, log, symptom summary, check-ins, alerts — and the list stays empty afterwards. First-run onboarding explains the four steps plus the privacy / medical disclaimer; the same note stays in the footer, and the introduction can be re-opened any time with the “How to use” button.</li>
       </ul>
     </div>
   </div>
@@ -201,13 +203,14 @@ td.t { font-weight: bold; color: #0b6e5a; white-space: nowrap; }
     <div class="col">
       <h2>To run it (judges)</h2>
       <ul>
-        <li><code>docker compose up --build</code> → open <code>http://localhost:8080</code> in Chrome. <code>docker compose down</code> to stop. That is the whole setup — no keys, no accounts.</li>
-        <li>Or for development: <code>npm install</code> → <code>npm run dev</code>.</li>
+        <li><code>docker compose up --build</code> (add <code>-d</code> to run in the background) → open <code>http://localhost:8080</code> in Chrome. <code>docker compose down</code> to stop. That is the whole setup — no keys, no accounts.</li>
+        <li>Or for development: <code>npm ci</code> → <code>npm run dev</code> (Node ≥ 20.19 — Vite 8 needs ≥ 20.19 / 22.12). Preview: <code>npm run preview</code> → <code>http://localhost:4173</code>.</li>
+        <li>Or try it live, nothing to install: <code>https://bolsehat.netlify.app/</code> (Chrome, online).</li>
         <li>Needs: Chrome or Edge, online, microphone permission. Voice recognition needs the internet; Firefox cannot do it.</li>
       </ul>
       <h2>Under the hood</h2>
       <ul>
-        <li>React 19 + Vite; Web Speech API (hi-IN); rule-based Hindi parsing — no AI API, no network calls of its own.</li>
+        <li>React 19 + Vite; Web Speech API (hi-IN + en-IN); rule-based Hindi + English parsing — no AI API, no network calls of its own.</li>
         <li>Pinned images by digest — Node 24.22.3-alpine, nginx 1.28.2-alpine; gzip + 1-year cache for hashed assets + security headers; <code>restart: unless-stopped</code> + healthcheck.</li>
       </ul>
     </div>
@@ -217,6 +220,7 @@ td.t { font-weight: bold; color: #0b6e5a; white-space: nowrap; }
         <li>SMS alerts and phone calls — shareable messages only, for now.</li>
         <li>Clinic booking, an ASHA setup flow, and saving a family phone number.</li>
         <li>Offline voice recognition — the browser API needs the internet.</li>
+        <li>An Android app or install path — the target user is on a low-end shared Android phone, but this prototype needs desktop Chrome with the tab open.</li>
       </ul>
       <h2>Launch plan</h2>
       <ul>
@@ -232,27 +236,28 @@ td.t { font-weight: bold; color: #0b6e5a; white-space: nowrap; }
 <div class="slide">
   <p class="kicker">BolSehat • Closing</p>
   <div style="margin-top: 14mm;">
-    <h1 style="font-size: 34pt;">“Voice-first. Hindi-first.<br><span class="accent">Confirm before acting.”</span></h1>
-    <p class="lede" style="margin-top:5mm; max-width: 230mm;">Speak → the app reads back what it heard → you say हाँ → only then is it logged. A red flag becomes an alert the family can share with one tap. Nothing leaves the device unasked.</p>
+    <h1 style="font-size: 34pt;">“Voice-first. Hindi or English.<br><span class="accent">Confirm before acting.”</span></h1>
+    <p class="lede" style="margin-top:5mm; max-width: 230mm;">Speak → the app reads back what it heard → you say हाँ / Yes → only then is it logged. A red flag becomes an alert the family can share with one tap. Health data stays on-device; voice audio goes to Google’s speech service when you speak.</p>
   </div>
   <div class="cols" style="margin-top: 6mm;">
     <div class="col">
       <h2>Built, not promised</h2>
       <ul>
-        <li>Voice dose logging with confirmation, remaining/missed doses, 29-symptom intake with confirmed summary, voice add-medicine, evening check-in, shareable family alerts, spoken reminders + optional browser notifications, 2-failed-listen big-button fallback — all in the code, all in the demo.</li>
-        <li>Built voice-first, by voice — drafted with Wispr Flow; the app runs on browser Web Speech API (hi-IN), zero keys, zero backend.</li>
+        <li>Voice dose logging with confirmation, remaining/missed doses, 29-symptom intake with confirmed summary, voice add-medicine, evening check-in, shareable family alerts, spoken reminders + optional browser notifications, 2-failed-listen big-button fallback, one-tap Hindi/English toggle — all in the code.</li>
+        <li>Built voice-first, by voice — drafted with Wispr Flow; the app runs on browser Web Speech API (hi-IN + en-IN), zero keys, zero backend.</li>
       </ul>
     </div>
     <div class="col">
       <h2>Try it</h2>
       <ul>
         <li><code>docker compose up --build</code> → <code>http://localhost:8080</code> (Chrome, online).</li>
+        <li>Or live, nothing to install: <code>https://bolsehat.netlify.app/</code>.</li>
         <li>Demo starter set: <span class="hindi">बीपी की गोली — सुबह 8:00 बजे · डायबिटीज की दवाई — दोपहर 2:00 बजे · विटामिन की गोली — रात 9:00 बजे</span>.</li>
         <li><b>Pilot goal (Round 1):</b> one lakh families, every evening without worry — a goal to earn, not a result to claim.</li>
       </ul>
     </div>
   </div>
-  <p class="small" style="margin-top:6mm;">BolSehat — Scaler × Wispr Flow Round 2, Healthcare track. Prototype: web app, Web Speech API (hi-IN), no backend, no API keys. All figures labelled Round 1 / pilot target in this deck are estimates or targets, not measured results. This deck was rebuilt 28 Nov 2026 from the final code — every claim checked against <code>src/</code>.</p>
+  <p class="small" style="margin-top:6mm;">BolSehat — Scaler × Wispr Flow Round 2, Healthcare track. Prototype: web app, Web Speech API (hi-IN + en-IN), no backend, no API keys. All figures labelled Round 1 / pilot target in this deck are estimates or targets, not measured results.</p>
   <div class="footer"><span>BolSehat • Scaler × Wispr Flow — Round 2 • Healthcare track</span><span><b>Prototype — not a medical device</b> &nbsp;·&nbsp; <span class="pageno">8 / 8</span></span></div>
 </div>
 
