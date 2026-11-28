@@ -3,70 +3,88 @@ import './App.css'
 import {
   SYMPTOMS,
   parseSymptom,
-  symptomLabels,
   parseTimeFromSpeech,
   parseYesNo,
   extractMedName,
   findMedBySpeech,
   normalizeMedName,
-  formatTimeHindi,
-  parseMood,
-  MOOD_LABELS,
-  MOOD_ACK,
+  mergeSymptomDraft,
 } from './lib/parseHindi.js'
 import {
+  parseSymptomEn,
+  parseYesNoEn,
+  parseTimeEn,
+  parseMoodEn,
+  extractMedNameEn,
+} from './lib/parseEnglish.js'
+import {
+  t,
+  localeFor,
+  formatTimeFor,
+  medDisplayName,
+  medNoteDisplay,
+  symptomLabelsFor,
+  moodLabelFor,
+  moodAckFor,
+  translateSince,
+  translateSeverity,
+  alertDisplayText,
+} from './lib/i18n.js'
+import {
   KEYS,
-  SEED_MEDS,
+  loadMeds,
+  isSeedMedId,
   todayKey,
-  isValidMeds,
   isValidLog,
   isValidSymptom,
   isValidCheckins,
   isValidAlerts,
+  isValidReminded,
+  isValidTimeString,
   loadJSON,
   saveJSON,
+  normalizeLog,
   pruneLog,
+  pruneCheckins,
+  pruneAlerts,
   clearAllStoredData,
   newMedId,
 } from './lib/storage.js'
-import { SR, srSupported, speak, warmVoices, voiceStatus } from './lib/speech.js'
+import { SR, srSupported, speak, warmVoices, voiceStatus, isSpeaking } from './lib/speech.js'
+import { loopNext, LOOP_STATES } from './lib/loop.js'
 import { notifSupported, requestNotificationPermission, fireNotification } from './lib/notifications.js'
 
-// Strip a parsed symptom to {key,label} pairs for storage (no keyword lists).
-function stripSymptoms(list) {
-  return (list || []).map((s) => ({ key: s.key, label: s.label }))
-}
-
-function stripSymptomObj(obj) {
-  if (!obj) return null
-  return { ...obj, symptoms: stripSymptoms(obj.symptoms) }
-}
-
 export default function App() {
-  const [meds, setMeds] = useState(() => loadJSON(KEYS.meds, SEED_MEDS, isValidMeds))
-  const [log, setLog] = useState(() => pruneLog(loadJSON(KEYS.log, {}, isValidLog)))
+  const [lang, setLang] = useState(() => loadJSON(KEYS.lang, 'hi', (v) => v === 'hi' || v === 'en'))
+  const [meds, setMeds] = useState(() => loadMeds())
+  const [log, setLog] = useState(() => pruneLog(normalizeLog(loadJSON(KEYS.log, {}, isValidLog))))
   const [symptom, setSymptom] = useState(() => loadJSON(KEYS.symptom, null, isValidSymptom))
-  const [checkins, setCheckins] = useState(() => loadJSON(KEYS.checkins, {}, isValidCheckins))
-  const [alerts, setAlerts] = useState(() => loadJSON(KEYS.alerts, [], isValidAlerts))
+  const [checkins, setCheckins] = useState(() => pruneCheckins(loadJSON(KEYS.checkins, {}, isValidCheckins)))
+  const [alerts, setAlerts] = useState(() => pruneAlerts(loadJSON(KEYS.alerts, [], isValidAlerts)))
   const [onboarded, setOnboarded] = useState(() => loadJSON(KEYS.onboarded, false, (v) => typeof v === 'boolean'))
-  const [reminded, setReminded] = useState(() => {
-    const v = loadJSON(KEYS.reminded, { date: '', ids: [] }, null)
-    return v && typeof v === 'object' && Array.isArray(v.ids) ? v : { date: '', ids: [] }
-  })
+  const [reminded, setReminded] = useState(() => loadJSON(KEYS.reminded, { date: '', ids: [] }, isValidReminded))
   const [now, setNow] = useState(() => new Date())
   const [listening, setListening] = useState(null) // 'dose' | 'symptom' | 'addmed' | 'remaining' | 'checkin' | null
   const [heard, setHeard] = useState('')
-  const [message, setMessage] = useState('नमस्ते! मैं बोलसेहत हूँ। बोलकर दवाई दर्ज कीजिए, या लक्षण बताइए।')
+  const [message, setMessage] = useState(() => t(lang, 'greeting'))
   const [saveFailed, setSaveFailed] = useState(false)
   const [pendingDose, setPendingDose] = useState(null)
   const [pendingTapDose, setPendingTapDose] = useState(null)
-  const [pendingSymptom, setPendingSymptom] = useState(null) // unconfirmed summary
+  const [pendingSymptom, setPendingSymptom] = useState(null) // confirmed summary awaiting yes/no
+  const [symptomDraft, setSymptomDraft] = useState(null) // unconfirmed interim — NEVER persisted
   const [pendingMed, setPendingMed] = useState(null) // { name, time|null } awaiting confirmation/time
+  const [pendingCheckin, setPendingCheckin] = useState(null) // { mood } awaiting confirmation
+  const [pendingDelete, setPendingDelete] = useState(null) // medicine awaiting in-app delete confirm
+  const [pendingWipe, setPendingWipe] = useState(false)
+  const [pendingClearLog, setPendingClearLog] = useState(false)
+  const [notifExplain, setNotifExplain] = useState(false)
+  // Symptom clarifying question, stored as a STRING KEY (not rendered
+  // text) so it re-renders in the active language after a toggle.
   const [symptomQuestion, setSymptomQuestion] = useState('')
   const [awaitingAnswer, setAwaitingAnswer] = useState(null) // 'since' | 'severity' | 'kal' | null
   const [symptomText, setSymptomText] = useState('')
   const [newMedName, setNewMedName] = useState('')
-  const [newMedTime, setNewMedTime] = useState('08:00')
+  const [newMedTime, setNewMedTime] = useState('') // empty on purpose: never a silent 08:00 default
   const [copied, setCopied] = useState(false)
   const [lastLogged, setLastLogged] = useState(null) // { medId, time } — for undo
   const [awaitingDoseChoice, setAwaitingDoseChoice] = useState(false)
@@ -74,34 +92,110 @@ export default function App() {
   const [notifOn, setNotifOn] = useState(() => loadJSON(KEYS.notif, false, (v) => typeof v === 'boolean'))
   const recogRef = useRef(null)
   const listenTimerRef = useRef(null)
+  const resumeTimerRef = useRef(null)
+  const copyTimerRef = useRef(null)
+  const sessionIdRef = useRef(0)
+  const loopStateRef = useRef(LOOP_STATES.IDLE)
+  const loopModeRef = useRef(null) // conversation mode to resume after TTS
+  const listeningRef = useRef(false)
+  const voiceFailsRef = useRef(0)
+  const lastSavedRef = useRef({})
+
+  // Language helpers (all user-facing text goes through t()).
+  const L = (key, vars) => t(lang, key, vars)
+  const dispName = (m) => medDisplayName(m, lang)
+  const dispNote = (m) => medNoteDisplay(m, lang)
+  const fmtTime = (hhmm) => formatTimeFor(lang, hhmm)
+  const fmtDate = (d) => d.toLocaleDateString(localeFor(lang))
+  const labelsFor = (list) => symptomLabelsFor(list, lang)
+  const sinceText = (s) => translateSince(s, lang)
+  const severityText = (s) => translateSeverity(s, lang)
+  const moodLabel = (mood) => moodLabelFor(lang, mood)
+  // Render an alert in the ACTIVE language (see alertDisplayText):
+  // alerts store structured i18n params, not frozen display text.
+  const alertText = (a) => alertDisplayText(a, lang, meds)
+  const entryTime = (entry) => (entry && typeof entry === 'object' ? entry.time : entry)
+
+  // Dispatch parsing by active language. Hindi keeps its Hinglish
+  // tolerance (parseSymptom already accepts "fever"/"BP"); yes/no and
+  // mood fall back to the other language so a stray "haan"/"yes" still
+  // answers a confirmation instead of stalling it.
+  const parseSymptomFor = (text) => (lang === 'en' ? parseSymptomEn(text) : parseSymptom(text))
+  const parseYesNoFor = (text) => {
+    const primary = lang === 'en' ? parseYesNoEn(text) : parseYesNo(text)
+    if (primary) return primary
+    return lang === 'en' ? parseYesNo(text) : parseYesNoEn(text)
+  }
+  const parseMoodFor = (text) => {
+    const primary = lang === 'en' ? parseMoodEn(text) : parseMood(text)
+    if (primary) return primary
+    return lang === 'en' ? parseMood(text) : parseMoodEn(text)
+  }
+  const parseTimeFor = (text) => (lang === 'en' ? parseTimeEn(text) : parseTimeFromSpeech(text))
+  const extractMedNameFor = (text) => (lang === 'en' ? extractMedNameEn(text) : extractMedName(text))
+
+  // Find a medicine by spoken name in EITHER language's display name, so
+  // "BP tablet" works in Hindi mode and "बीपी की गोली" in English mode.
+  function findMed(text) {
+    const asActive = meds.map((m) => ({ ...m, name: dispName(m) }))
+    const hit = findMedBySpeech(asActive, text)
+    if (hit) return meds.find((m) => m.id === hit.id)
+    const other = lang === 'en' ? 'hi' : 'en'
+    const asOther = meds.map((m) => ({ ...m, name: medDisplayName(m, other) }))
+    const hit2 = findMedBySpeech(asOther, text)
+    if (hit2) return meds.find((m) => m.id === hit2.id)
+    return undefined
+  }
+
+  // Save one key, but only when its serialized value actually changed
+  // since the last save (kills the 9-writes-per-dose amplification).
+  // Direct pre-saves in writeDose/addMed/recordCheckin go through here
+  // too, so the persist effect below then skips the already-saved key.
+  function saveKey(key, value) {
+    const json = JSON.stringify(value)
+    if (lastSavedRef.current[key] === json) return true
+    const ok = saveJSON(key, value)
+    if (ok) lastSavedRef.current[key] = json
+    return ok
+  }
 
   // Persist (surface save failures instead of silently swallowing them).
-  // This effect synchronises state with localStorage (an external system);
-  // setSaveFailed only ever flips false → true, so there is no render loop.
   // oxlint-disable-next-line react/set-state-in-effect
   useEffect(() => {
     const ok =
-      saveJSON(KEYS.meds, meds) &&
-      saveJSON(KEYS.log, log) &&
-      saveJSON(KEYS.symptom, symptom) &&
-      saveJSON(KEYS.checkins, checkins) &&
-      saveJSON(KEYS.alerts, alerts) &&
-      saveJSON(KEYS.onboarded, onboarded) &&
-      saveJSON(KEYS.reminded, reminded) &&
-      saveJSON(KEYS.notif, notifOn)
-    if (!ok) {
-      // oxlint-disable-next-line react/set-state-in-effect
-      setSaveFailed(true)
-    }
-  }, [meds, log, symptom, checkins, alerts, onboarded, reminded, notifOn])
+      saveKey(KEYS.meds, meds) &&
+      saveKey(KEYS.log, log) &&
+      saveKey(KEYS.symptom, symptom) &&
+      saveKey(KEYS.checkins, checkins) &&
+      saveKey(KEYS.alerts, alerts) &&
+      saveKey(KEYS.onboarded, onboarded) &&
+      saveKey(KEYS.reminded, reminded) &&
+      saveKey(KEYS.notif, notifOn) &&
+      saveKey(KEYS.lang, lang)
+    // setSaveFailed(!ok) is a no-op re-render when the value is unchanged.
+    // oxlint-disable-next-line react/set-state-in-effect
+    setSaveFailed(!ok)
+  }, [meds, log, symptom, checkins, alerts, onboarded, reminded, notifOn, lang])
 
-  // Warm up the Hindi TTS voice once; abort any live recognition on unmount.
+  // Keep <html lang> in sync so screen readers use the right language.
+  useEffect(() => {
+    document.documentElement.lang = lang
+  }, [lang])
+
+  // Keep the failure-count ref in sync for the loop-resume guard.
+  useEffect(() => {
+    voiceFailsRef.current = voiceFails
+  }, [voiceFails])
+
+  // Warm up both TTS voices once; abort any live recognition on unmount.
   useEffect(() => {
     const cleanup = warmVoices()
     return () => {
       if (typeof cleanup === 'function') cleanup()
       if (recogRef.current) { try { recogRef.current.abort() } catch { /* ignore */ } }
       if (listenTimerRef.current) clearTimeout(listenTimerRef.current)
+      if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current)
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
     }
   }, [])
 
@@ -127,61 +221,116 @@ export default function App() {
     [meds, takenIds, nowMinutes],
   )
 
-  function say(text) {
-    setMessage(text)
-    speak(text)
+  // ---------- Auto-listen loop ----------
+  // The loop state machine (src/lib/loop.js) decides; these refs carry it.
+  function loopEvent(event) {
+    const next = loopNext(loopStateRef.current, event)
+    loopStateRef.current = next.state
+    return next.action
   }
 
-  function createAlert(kind, text) {
+  function clearResumeTimer() {
+    if (resumeTimerRef.current) { clearTimeout(resumeTimerRef.current); resumeTimerRef.current = null }
+  }
+
+  // Resume listening ~600ms after TTS ends, guarded: only if the loop is
+  // still waiting, nothing is speaking or listening, and voice has not
+  // failed twice (then the big tap buttons take over instead).
+  function tryResume() {
+    resumeTimerRef.current = null
+    const mode = loopModeRef.current
+    if (!mode) return
+    if (isSpeaking() || recogRef.current || listeningRef.current) return
+    if (voiceFailsRef.current >= 2) {
+      loopEvent({ type: 'stop' })
+      loopModeRef.current = null
+      return
+    }
+    if (loopStateRef.current !== LOOP_STATES.WAITING) return
+    listen(mode, handlerForMode(mode))
+  }
+
+  function scheduleResume() {
+    if (!loopModeRef.current) return
+    if (voiceFailsRef.current >= 2) {
+      loopEvent({ type: 'stop' })
+      loopModeRef.current = null
+      return
+    }
+    if (loopStateRef.current !== LOOP_STATES.WAITING) return
+    if (isSpeaking() || recogRef.current || listeningRef.current) return
+    clearResumeTimer()
+    resumeTimerRef.current = setTimeout(tryResume, 600)
+  }
+
+  function say(text) {
+    setMessage(text)
+    speak(text, lang, () => {
+      const action = loopEvent({ type: 'ttsEnd' })
+      if (action === 'restart-listen') scheduleResume()
+    })
+  }
+
+  function createAlert(kind, text, i18n) {
     const alert = {
       id: newMedId(),
       kind,
       text,
+      // Structured i18n params re-render in the active language; `text`
+      // stays as the legacy fallback for alerts created before this field.
+      ...(i18n ? { i18n } : {}),
       time: new Date().toTimeString().slice(0, 5),
       status: 'pending',
       acknowledgedAt: null,
+      createdAt: new Date().toISOString(),
     }
     setAlerts((prev) => [alert, ...prev].slice(0, 20))
     return alert
   }
 
-  function markAlertShared(alertId) {
-    setAlerts((prev) => prev.map((a) => (a.id === alertId ? { ...a, status: 'shared' } : a)))
+  function markAlertShared(alertId, via) {
+    setAlerts((prev) => prev.map((a) => (a.id === alertId ? { ...a, status: 'shared', sharedVia: via || 'share' } : a)))
   }
 
   function markAlertAcknowledged(alertId) {
-    // Acknowledgement is a status flag PLUS the time it was marked.
+    // Acknowledgement is a status flag PLUS the time it was marked — on
+    // THIS device, by whoever holds it. The label says exactly that.
     setAlerts((prev) => prev.map((a) => (a.id === alertId ? { ...a, status: 'acknowledged', acknowledgedAt: new Date().toTimeString().slice(0, 5) } : a)))
   }
 
   // Spoken dose reminders (app open only) + missed-dose alerts, once per dose.
   // No SMS/backend exists in this prototype: an alert is an on-screen record
   // the user shares with family via the share sheet — the deck says so.
+  // All due reminders in one tick are spoken as ONE utterance (speak()
+  // cancels the previous one, so speaking per-dose would swallow all but
+  // the last). The notification body is generic — no medicine names, so
+  // nothing health-related shows on the lock screen.
   useEffect(() => {
     if (meds.length === 0) return
     const todayReminded = reminded.date === key ? reminded.ids : []
     const newlyReminded = []
+    const dueNow = []
+    const missedNow = []
     for (const m of meds) {
       const [h, mi] = m.time.split(':').map(Number)
       const due = h * 60 + mi
       if (takenIds.has(m.id) || todayReminded.includes(m.id)) continue
       if (nowMinutes >= due && nowMinutes < due + 15) {
         newlyReminded.push(m.id)
-        speak(`${m.name} का समय हो गया है। कृपया दवाई ले लीजिए।`)
-        // Optional extra, same once-per-dose rule as the spoken reminder:
-        // fires only while the app is open; silently skipped when
-        // notifications are off, denied, or unsupported.
-        if (notifOn) fireNotification('बोलसेहत — दवाई का समय', `${m.name} का समय हो गया है। कृपया दवाई ले लीजिए।`, `dose-${m.id}-${key}`)
+        dueNow.push(m)
+        if (notifOn) fireNotification(L('notifTitle'), L('notifBodyGeneric'), `dose-${m.id}-${key}`)
       } else if (nowMinutes >= due + 15) {
         newlyReminded.push(m.id)
         const already = alerts.some((a) => a.kind === `missed:${m.id}:${key}`)
         if (!already) {
           // oxlint-disable-next-line react/set-state-in-effect
-          createAlert(`missed:${m.id}:${key}`, `छूटी हुई दवाई: ${m.name} (${formatTimeHindi(m.time)}) — अभी तक नहीं ली गई।`)
-          speak(`${m.name} छूट गई है। कृपया ध्यान दीजिए, और परिवार को बताइए।`)
+          createAlert(`missed:${m.id}:${key}`, L('missedAlert', { name: dispName(m), time: fmtTime(m.time) }), { key: 'missedAlert', vars: { medId: m.id, time: m.time } })
+          missedNow.push(m)
         }
       }
     }
+    if (dueNow.length > 0) say(L('doseReminder', { name: dueNow.map((m) => dispName(m)).join(', ') }))
+    if (missedNow.length > 0) say(L('missedSpoken', { name: missedNow.map((m) => dispName(m)).join(', ') }))
     if (newlyReminded.length > 0) {
       // Tick-driven reminder state: set once per dose, guarded by the
       // reminded list, so this cannot loop.
@@ -189,92 +338,134 @@ export default function App() {
       setReminded({ date: key, ids: [...todayReminded, ...newlyReminded] })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nowMinutes, key, notifOn])
+  }, [nowMinutes, key, notifOn, lang])
 
   function stopListening(silent) {
+    clearResumeTimer()
     if (listenTimerRef.current) { clearTimeout(listenTimerRef.current); listenTimerRef.current = null }
     if (recogRef.current) { try { recogRef.current.abort() } catch { /* ignore */ } }
     recogRef.current = null
+    sessionIdRef.current += 1 // invalidate any in-flight session handlers
     setListening(null)
-    if (!silent) say('ठीक है, रुक गए। जब तैयार हों, फिर से बोलिए।')
+    listeningRef.current = false
+    loopEvent({ type: 'stop' })
+    loopModeRef.current = null
+    if (!silent) say(L('stopOk'))
   }
 
   // One consecutive-failure counter: +1 on a failed listen (no speech,
   // recognition error, timeout, or speech that matched nothing for the
   // current flow); reset on any successful listen (onresult) or when the
-  // user taps a fallback button. At 2, the big-button fallback appears.
+  // user taps a fallback button. At 2, the big-button fallback appears
+  // and the auto-listen loop stops.
   function registerVoiceFail() {
     setVoiceFails((prev) => prev + 1)
   }
 
   function listen(mode, onResult) {
     if (!srSupported) {
-      say('माफ़ कीजिए, इस ब्राउज़र में आवाज़ से बोलना नहीं चलता। कृपया Chrome या Edge ब्राउज़र इस्तेमाल करें — और आवाज़ के लिए इंटरनेट चाहिए। नीचे बटन से भी काम चल जाएगा।')
+      loopEvent({ type: 'stop' })
+      loopModeRef.current = null
+      say(L('srUnsupportedSpoken'))
       return
     }
+    clearResumeTimer()
     if (recogRef.current) { try { recogRef.current.abort() } catch { /* ignore */ } }
     if (listenTimerRef.current) clearTimeout(listenTimerRef.current)
     const recog = new SR()
-    recog.lang = 'hi-IN'
+    recog.lang = lang === 'en' ? 'en-IN' : 'hi-IN'
     recog.interimResults = false
     recog.maxAlternatives = 3
+    const sessionId = ++sessionIdRef.current
     recogRef.current = recog
+    // 'remaining' is a one-shot query: it never joins the loop.
+    loopModeRef.current = mode === 'remaining' ? null : mode
+    loopEvent({ type: 'start' })
     setListening(mode)
+    listeningRef.current = true
     setHeard('')
-    // No stuck listen: stop after 20 seconds with guidance.
+    // No stuck listen: stop after 20 seconds with guidance, and end the loop.
     listenTimerRef.current = setTimeout(() => {
-      if (recogRef.current === recog) {
+      if (recogRef.current === recog && sessionIdRef.current === sessionId) {
         stopListening(true)
         registerVoiceFail()
-        say('समय हो गया — आवाज़ सुनाई नहीं दी। कृपया फिर से बोलिए, या नीचे बटन दबाइए।')
+        say(L('tapMicAgain'))
       }
     }, 20000)
     recog.onresult = (e) => {
+      if (sessionIdRef.current !== sessionId) return
       if (listenTimerRef.current) { clearTimeout(listenTimerRef.current); listenTimerRef.current = null }
       const best = e.results[0][0].transcript.trim()
       setHeard(best)
       setListening(null)
+      listeningRef.current = false
       setVoiceFails(0)
+      loopEvent({ type: 'heard' })
       onResult(best)
     }
     recog.onerror = (event) => {
+      if (sessionIdRef.current !== sessionId) return
       if (listenTimerRef.current) { clearTimeout(listenTimerRef.current); listenTimerRef.current = null }
       setListening(null)
+      listeningRef.current = false
       const err = event && event.error ? event.error : ''
       // 'aborted' is not a failed listen — it fires when we (or the user
-      // tapping रुकिए) stop recognition on purpose. Never count it:
-      // otherwise one timeout (stop + abort) would count as two failures.
-      if (err !== 'aborted') registerVoiceFail()
-      if (err === 'not-allowed' || err === 'service-not-allowed') {
-        say('माइक की अनुमति नहीं मिली है। कृपया ब्राउज़र के पते वाले हिस्से में ताले के निशान पर जाकर माइक को अनुमति दीजिए, फिर दोबारा कोशिश कीजिए।')
-      } else if (err === 'audio-capture') {
-        say('माइक नहीं मिला — कृपया जाँचिए कि माइक जुड़ा है या नहीं। नीचे बटन और लिखने का विकल्प काम करेंगे।')
-      } else if (err === 'network') {
-        say('आवाज़ पहचानने के लिए इंटरनेट चाहिए — अभी कनेक्शन नहीं मिल रहा। कृपया इंटरनेट जाँचकर फिर कोशिश कीजिए।')
-      } else if (err === 'language-not-supported') {
-        say('इस ब्राउज़र में हिंदी आवाज़ नहीं चलती। कृपया Chrome या Edge इस्तेमाल करें।')
+      // tapping Stop) stop recognition on purpose. Early return, before
+      // any message: otherwise it would overwrite the stop/timeout text.
+      if (err === 'aborted') return
+      if (err === 'not-allowed' || err === 'service-not-allowed' || err === 'audio-capture') {
+        registerVoiceFail()
+        loopEvent({ type: 'error', kind: 'hard' })
+        loopModeRef.current = null
       } else {
-        say('माफ़ कीजिए, आवाज़ सुनाई नहीं दी। कृपया फिर से बोलिए, या नीचे बटन दबाइए।')
+        registerVoiceFail()
+        loopEvent({ type: 'error', kind: 'soft' })
+      }
+      if (err === 'not-allowed' || err === 'service-not-allowed') {
+        say(L('micDenied'))
+      } else if (err === 'audio-capture') {
+        say(L('micMissing'))
+      } else if (err === 'network') {
+        say(L('micNetwork'))
+      } else if (err === 'language-not-supported') {
+        say(L('micLangUnsupported'))
+      } else {
+        say(L('micGeneric'))
       }
     }
     recog.onend = () => {
+      // Session-identity guard: only the current session may clear state.
+      if (sessionIdRef.current !== sessionId) return
       if (listenTimerRef.current) { clearTimeout(listenTimerRef.current); listenTimerRef.current = null }
       setListening(null)
+      listeningRef.current = false
     }
     try {
       recog.start()
     } catch {
       setListening(null)
-      say('आवाज़ शुरू नहीं हो पाई। कृपया फिर से कोशिश कीजिए।')
+      listeningRef.current = false
+      loopEvent({ type: 'stop' })
+      loopModeRef.current = null
+      say(L('micStartFail'))
     }
   }
 
+  // The handler a resumed listen uses for its mode.
+  function handlerForMode(mode) {
+    if (mode === 'dose') return handleDoseSpeech
+    if (mode === 'symptom') return handleSymptomSpeech
+    if (mode === 'addmed') return handleAddMedSpeech
+    return handleCheckinSpeech
+  }
+
   // ---------- Dose logging (single helper; save failure is never announced as success) ----------
-  function writeDose(med) {
+  function writeDose(med, source) {
     const time = new Date().toTimeString().slice(0, 5)
-    const next = { ...log, [key]: { ...(log[key] || {}), [med.id]: time } }
-    if (!saveJSON(KEYS.log, next)) {
-      say('दवाई दर्ज नहीं हो पाई — आपके ब्राउज़र में जानकारी सहेजी नहीं जा रही है। कृपया प्राइवेट मोड से बाहर आकर फिर कोशिश कीजिए।')
+    const entry = { time, source: source || 'tap', createdAt: new Date().toISOString() }
+    const next = { ...log, [key]: { ...(log[key] || {}), [med.id]: entry } }
+    if (!saveKey(KEYS.log, next)) {
+      say(L('saveFailDose'))
       return false
     }
     setLog(next)
@@ -288,254 +479,291 @@ export default function App() {
     const day = { ...(log[key] || {}) }
     delete day[medId]
     const next = { ...log, [key]: day }
-    if (saveJSON(KEYS.log, next)) setLog(next)
-    setLastLogged(null)
-    say('ठीक है, पिछली दवाई का हिसाब हटा दिया गया है।')
+    if (saveKey(KEYS.log, next)) {
+      setLog(next)
+      setLastLogged(null)
+      say(L('undoDone'))
+    } else {
+      say(L('undoFailed'))
+    }
+  }
+
+  // Per-dose undo: every taken dose in the log view can be undone on its
+  // own (the last-dose undo above stays too). Announced only on save success.
+  function undoDose(medId) {
+    const day = { ...(log[key] || {}) }
+    if (!day[medId]) return
+    const med = meds.find((m) => m.id === medId)
+    delete day[medId]
+    const next = { ...log, [key]: day }
+    if (saveKey(KEYS.log, next)) {
+      setLog(next)
+      if (lastLogged && lastLogged.medId === medId) setLastLogged(null)
+      say(L('undoDoseDone', { name: med ? dispName(med) : '' }))
+    } else {
+      say(L('undoFailed'))
+    }
   }
 
   // ---------- Flow A: log a dose ----------
   function handleDoseSpeech(text) {
     // Awaiting a yes/no on a pending dose? Parse it as a command, never as a new dose.
     if (pendingDose) {
-      const yn = parseYesNo(text)
-      if (yn === 'yes') { confirmDose(); return }
+      const yn = parseYesNoFor(text)
+      if (yn === 'yes') { confirmDose('voice'); return }
       if (yn === 'no') {
         setPendingDose(null)
         setAwaitingDoseChoice(false)
-        say('ठीक है, दर्ज नहीं किया। कृपया दवाई का नाम फिर से बोलिए।')
+        say(L('doseConfirmNo'))
         return
       }
       registerVoiceFail()
-      say('कृपया हाँ या नहीं बोलिए — क्या आपने यह दवाई ले ली है?')
+      say(L('doseSayYesNo'))
       return
     }
     if (pendingTapDose) {
-      const yn = parseYesNo(text)
-      if (yn === 'yes') { confirmTapDose(); return }
+      const yn = parseYesNoFor(text)
+      if (yn === 'yes') { confirmTapDose('voice'); return }
       if (yn === 'no') {
         setPendingTapDose(null)
-        say('ठीक है, दर्ज नहीं किया।')
+        say(L('tapConfirmNo'))
         return
       }
       registerVoiceFail()
-      say('कृपया हाँ या नहीं बोलिए।')
+      say(L('tapSayYesNo'))
       return
     }
-    let med = findMedBySpeech(meds, text)
-    // Bare "दवाई ले ली" with no name: never guess the first remaining dose.
-    if (!med && /ले ली|ली है|खा ली/.test(text)) {
+    let med = findMed(text)
+    // Bare "took my medicine" with no name: never guess the first remaining dose.
+    const bareTaken = lang === 'en'
+      ? /\b(took|taken)\b|\bhad it\b/i.test(text)
+      : /ले ली|ली है|खा ली/.test(text)
+    if (!med && bareTaken) {
       if (remaining.length === 1) {
         med = remaining[0]
       } else if (remaining.length > 1) {
         setAwaitingDoseChoice(true)
-        const names = remaining.map((m) => m.name).join(', ')
-        say(`कौन सी दवाई ली — ${names} में से कौन सी? कृपया नाम बोलिए।`)
+        const names = remaining.map((m) => dispName(m)).join(', ')
+        say(L('doseWhichOne', { names }))
         return
       } else {
-        say('आज की सारी दवाइयाँ पहले ही दर्ज हो चुकी हैं।')
+        say(L('allDosesDone'))
         return
       }
     }
     if (!med) {
       registerVoiceFail()
-      say('माफ़ कीजिए, कौन सी दवाई ली, यह समझ नहीं आया। कृपया दवाई का नाम बोलिए, जैसे — बीपी की गोली ले ली।')
+      say(L('doseNotUnderstood'))
       return
     }
     setAwaitingDoseChoice(false)
     if (takenIds.has(med.id)) {
-      say(`${med.name} आज पहले ही दर्ज हो चुकी है।`)
+      say(L('doseAlreadyTaken', { name: dispName(med) }))
       return
     }
     setPendingDose(med)
-    say(`आपने कहा — ${med.name} ले ली है। क्या यह सही है? हाँ या नहीं बोलिए।`)
+    say(L('doseConfirmAsk', { name: dispName(med) }))
   }
 
-  function confirmDose() {
+  function confirmDose(source) {
     if (!pendingDose) return
     const med = pendingDose
     if (takenIds.has(med.id)) {
       setPendingDose(null)
-      say(`${med.name} आज पहले ही दर्ज हो चुकी है।`)
+      say(L('doseAlreadyTaken', { name: dispName(med) }))
       return
     }
     setPendingDose(null)
-    const time = writeDose(med)
-    if (time) say(`बहुत बढ़िया! ${med.name} दर्ज हो गई है। समय ${time}। स्वस्थ रहिए।`)
+    const time = writeDose(med, source)
+    if (time) say(L('doseLogged', { name: dispName(med), time: fmtTime(time) }))
   }
 
   function requestTapDose(med) {
     if (takenIds.has(med.id)) return
     setAwaitingDoseChoice(false)
     setPendingTapDose(med)
-    say(`क्या आपने ${med.name} ले ली है? हाँ या नहीं दबाइए।`)
+    say(L('tapDoseAsk', { name: dispName(med) }))
   }
 
-  function confirmTapDose() {
+  function confirmTapDose(source) {
     if (!pendingTapDose) return
     const med = pendingTapDose
+    // Same guard as the voice path: a tap confirm must never overwrite
+    // a dose already logged (e.g. by voice) for the same medicine.
+    if (takenIds.has(med.id)) {
+      setPendingTapDose(null)
+      say(L('doseAlreadyTaken', { name: dispName(med) }))
+      return
+    }
     setPendingTapDose(null)
-    const time = writeDose(med)
-    if (time) say(`${med.name} दर्ज हो गई है।`)
+    const time = writeDose(med, source)
+    if (time) say(L('tapDoseLogged', { name: dispName(med) }))
   }
 
   function deleteMed(med) {
     setMeds((prev) => prev.filter((x) => x.id !== med.id))
     if (pendingDose && pendingDose.id === med.id) setPendingDose(null)
     if (pendingTapDose && pendingTapDose.id === med.id) setPendingTapDose(null)
-    say(`${med.name} सूची से हटा दी गई है।`)
+    say(L('medRemoved', { name: dispName(med) }))
   }
 
   // ---------- Flow B: what's left today ----------
   function handleRemaining() {
     if (meds.length === 0) {
-      say('सूची में कोई दवाई नहीं है। पहले नीचे से एक दवाई जोड़िए।')
+      say(L('noMedsSpoken'))
       return
     }
     if (remaining.length === 0) {
-      say('बधाई हो! आज की सारी दवाइयाँ ले ली गई हैं।')
+      say(L('allDoneCongrats'))
       return
     }
-    const names = remaining.map((m) => `${m.name} — ${formatTimeHindi(m.time)}`).join(', ')
-    say(`आज की बची हुई दवाइयाँ: ${names}।`)
+    const names = remaining.map((m) => `${dispName(m)} — ${fmtTime(m.time)}`).join(', ')
+    say(L('remainingList', { names }))
   }
 
   // ---------- Flow C: symptom intake ----------
+  // The draft holds clarifying-question intermediates. It is NEVER written
+  // into the confirmed `symptom` state or localStorage — only
+  // confirmSymptom() does that, after the user says yes. Rejecting clears
+  // the draft AND any interim, so nothing unconfirmed can be shared.
   function processSymptomText(text, previous) {
-    const parsed = parseSymptom(text)
-    const merged = stripSymptomObj({
-      symptoms: [...(previous?.symptoms || []), ...stripSymptoms(parsed.symptoms)].filter(
-        (s, i, arr) => arr.findIndex((x) => x.key === s.key) === i,
-      ),
-      severity: previous?.severity || parsed.severity,
-      since: previous?.since || parsed.since,
-      redFlag: Boolean(previous?.redFlag || parsed.redFlag),
-    })
+    const parsed = parseSymptomFor(text)
+    const merged = mergeSymptomDraft(previous, parsed)
     if (merged.symptoms.length === 0) {
       registerVoiceFail()
-      say('माफ़ कीजिए, लक्षण समझ नहीं आया। कृपया बताइए — जैसे, मुझे बुखार है।')
+      say(L('symptomNotUnderstood'))
       return
     }
-    // "कल" means yesterday AND tomorrow — ask, never guess.
+    // "कल" (Hindi only) means yesterday AND tomorrow — ask, never guess.
     if (parsed.kalAmbiguous && awaitingAnswer !== 'kal' && !merged.since) {
-      setSymptom(merged)
+      setSymptomDraft(merged)
       setAwaitingAnswer('kal')
-      const q = 'कल से मतलब — बीता हुआ कल, या आने वाला कल? कृपया बताइए।'
-      setSymptomQuestion(q)
-      say(q)
+      setSymptomQuestion('kalQuestion')
+      say(L('kalQuestion'))
       return
     }
     if (awaitingAnswer === 'kal') {
-      if (/बीता|पिछला|गया|हुआ|बीत/.test(text)) {
-        merged.since = 'कल से'
-      } else if (/आने|अगला|आने वाला/.test(text)) {
-        say('आने वाला कल अभी आया नहीं है — लक्षण कब से है, यह बीते हुए समय से ही बताया जा सकता है। कृपया बताइए: आज से है, या बीते कल से?')
-        setSymptom(merged)
-        setSymptomQuestion('लक्षण कब से है — आज से, या बीते कल से?')
+      const past = lang === 'en'
+        ? /yesterday/i.test(text)
+        : /बीता|पिछला|गया|हुआ|बीत/.test(text)
+      const future = lang === 'en'
+        ? /tomorrow/i.test(text)
+        : /आने|अगला|आने वाला/.test(text)
+      if (past) {
+        merged.since = lang === 'en' ? 'since yesterday' : 'कल से'
+      } else if (future) {
+        say(L('kalFuture'))
+        setSymptomDraft(merged)
+        setSymptomQuestion('kalSinceQuestion')
         setAwaitingAnswer('since')
         return
       } else {
         // Answer did not resolve कल — ask the since question directly.
-        setSymptom(merged)
+        setSymptomDraft(merged)
         setAwaitingAnswer('since')
-        const q = 'यह कब से है? आज से, कल से, या कितने दिन से?'
-        setSymptomQuestion(q)
-        say(q)
+        setSymptomQuestion('sinceQuestion')
+        say(L('sinceQuestion'))
         return
       }
     }
     // At most two clarifying questions (since, then severity). Re-ask instead
     // of falling through with a missing answer.
     if (!merged.since && awaitingAnswer !== 'severity') {
-      setSymptom(merged)
+      setSymptomDraft(merged)
       setAwaitingAnswer('since')
-      const q = 'यह कब से है? आज से, कल से, या कितने दिन से?'
-      setSymptomQuestion(q)
-      say(q)
-      return
-    }
-    if (!merged.severity && awaitingAnswer === 'since' && !parsed.severity) {
-      setSymptom(merged)
-      setAwaitingAnswer('severity')
-      const q = 'यह कितना तेज़ है — हल्का, मध्यम, या तेज़?'
-      setSymptomQuestion(q)
-      say(q)
+      setSymptomQuestion('sinceQuestion')
+      say(L('sinceQuestion'))
       return
     }
     if (awaitingAnswer === 'since' && !merged.since) {
       // Severity-only reply to the since question: ask since again.
-      setSymptom(merged)
-      setSymptomQuestion('यह कब से है? आज से, कल से, या कितने दिन से?')
-      say('कब से है, यह अभी साफ़ नहीं हुआ — कृपया बताइए: आज से, कल से, या कितने दिन से?')
+      setSymptomDraft(merged)
+      setSymptomQuestion('sinceQuestion')
+      say(L('sinceUnclear'))
       return
     }
-    if (awaitingAnswer === 'severity' && !merged.severity) {
-      setSymptom(merged)
-      setSymptomQuestion('यह कितना तेज़ है — हल्का, मध्यम, या तेज़?')
-      say('कितना तेज़ है, यह अभी साफ़ नहीं हुआ — कृपया बताइए: हल्का, मध्यम, या तेज़?')
+    // Severity is asked whenever it is missing — not only as a follow-up
+    // to a since-answer (old bug: "दो दिन से बुखार है" was confirmed
+    // with severity never asked).
+    if (!merged.severity) {
+      setSymptomDraft(merged)
+      setAwaitingAnswer('severity')
+      setSymptomQuestion('severityQuestion')
+      say(awaitingAnswer === 'severity' ? L('severityUnclear') : L('severityQuestion'))
       return
     }
     // All questions done: show a PENDING summary and ask for confirmation.
-    // Nothing is shared or copied until the user says हाँ.
+    // Nothing is recorded, shared or copied until the user says yes.
     setAwaitingAnswer(null)
     setSymptomQuestion('')
     setPendingSymptom(merged)
-    const names = symptomLabels(merged.symptoms)
-    const confirmText = `आपने कहा — ${names} है${merged.since ? `, ${merged.since}` : ''}${merged.severity ? `, ${merged.severity}` : ''}। क्या यह सही है? हाँ या नहीं बोलिए।`
-    say(confirmText)
+    const names = labelsFor(merged.symptoms)
+    const sincePart = merged.since ? `, ${sinceText(merged.since)}` : ''
+    const severityPart = merged.severity ? `, ${severityText(merged.severity)}` : ''
+    say(L('symptomConfirm', { labels: names, sincePart, severityPart }))
   }
 
   function handleSymptomSpeech(text) {
-    // Confirming a pending symptom summary? हाँ/नहीं is a command here.
+    // Confirming a pending symptom summary? yes/no is a command here.
     if (pendingSymptom) {
-      const yn = parseYesNo(text)
+      const yn = parseYesNoFor(text)
       if (yn === 'yes') { confirmSymptom(); return }
       if (yn === 'no') {
         setPendingSymptom(null)
-        say('ठीक है, यह सारांश हट गया। कृपया लक्षण फिर से बोलिए।')
+        setSymptomDraft(null)
+        setAwaitingAnswer(null)
+        setSymptomQuestion('')
+        say(L('symptomConfirmNo'))
         return
       }
       registerVoiceFail()
-      say('कृपया हाँ या नहीं बोलिए — क्या यह सारांश सही है?')
+      say(L('symptomConfirmAskYesNo'))
       return
     }
-    if (awaitingAnswer) processSymptomText(text, symptom)
+    if (awaitingAnswer) processSymptomText(text, symptomDraft)
     else processSymptomText(text, null)
   }
 
   function confirmSymptom() {
     if (!pendingSymptom) return
-    const merged = pendingSymptom
+    const merged = { ...pendingSymptom, date: key }
     setPendingSymptom(null)
+    setSymptomDraft(null)
     setSymptom(merged)
     if (merged.redFlag) {
-      createAlert('red-flag', `लाल निशान: ${symptomLabels(merged.symptoms)}${merged.since ? `, ${merged.since}` : ''}${merged.severity ? `, ${merged.severity}` : ''} — कृपया तुरंत परिवार को सूचित करें।`)
-      say('सारांश दर्ज हो गया है। यह लक्षण गंभीर हो सकता है — कृपया तुरंत परिवार को सूचित करें।')
+      const sincePart = merged.since ? `, ${sinceText(merged.since)}` : ''
+      const severityPart = merged.severity ? `, ${severityText(merged.severity)}` : ''
+      createAlert('red-flag', L('redFlagAlert', { labels: labelsFor(merged.symptoms), sincePart, severityPart }), { key: 'redFlagAlert', vars: { symptomKeys: merged.symptoms.map((s) => s.key), since: merged.since || '', severity: merged.severity || '' } })
+      say(L('symptomSavedRed'))
     } else {
-      say('सारांश दर्ज हो गया है।')
+      say(L('symptomSaved'))
     }
   }
 
-  const confirmedSummaryText = symptom && symptom.symptoms.length > 0
-    ? [
-        'बोलसेहत — लक्षण सारांश',
-        `तारीख: ${new Date().toLocaleDateString('hi-IN')}`,
-        `लक्षण: ${symptomLabels(symptom.symptoms)}`,
-        `कब से: ${symptom.since || 'बताया नहीं'}`,
-        `कितना तेज़: ${symptom.severity || 'बताई नहीं'}`,
-        symptom.redFlag ? '⚠ ज़रूरी: कृपया तुरंत परिवार को सूचित करें।' : '',
-        'नोट: यह निदान नहीं है। कृपया डॉक्टर से सलाह लें।',
-      ].filter(Boolean).join('\n')
-    : ''
+  const confirmedSummaryText = useMemo(() => {
+    if (!symptom || symptom.symptoms.length === 0) return ''
+    return [
+      L('summaryTitle'),
+      L('summaryDate', { date: fmtDate(now) }),
+      L('summarySymptoms', { labels: labelsFor(symptom.symptoms) }),
+      L('summarySince', { since: symptom.since ? sinceText(symptom.since) : L('notToldSince') }),
+      L('summarySeverity', { severity: symptom.severity ? severityText(symptom.severity) : L('notToldSeverity') }),
+      symptom.redFlag ? L('summaryRed') : '',
+      L('summaryNote'),
+    ].filter(Boolean).join('\n')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [symptom, lang, now])
 
   async function copySummary() {
     if (!symptom) return
     try {
       await navigator.clipboard.writeText(confirmedSummaryText)
       setCopied(true)
-      say('सारांश कॉपी हो गया है। अब आप इसे परिवार या डॉक्टर को भेज सकते हैं — जैसे WhatsApp पर।')
-      setTimeout(() => setCopied(false), 3000)
+      say(L('summaryCopied'))
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+      copyTimerRef.current = setTimeout(() => setCopied(false), 3000)
     } catch {
-      say('कॉपी नहीं हो पाया। कृपया नीचे लिखा सारांश खुद लिख लीजिए।')
+      say(L('summaryCopyFail'))
     }
   }
 
@@ -543,7 +771,7 @@ export default function App() {
     if (!symptom) return
     if (navigator.share) {
       try {
-        await navigator.share({ title: 'बोलसेहत — लक्षण सारांश', text: confirmedSummaryText })
+        await navigator.share({ title: L('summaryTitle'), text: confirmedSummaryText })
         return
       } catch { /* user cancelled — fall through to copy */ }
     }
@@ -551,16 +779,32 @@ export default function App() {
   }
 
   function shareAlert(alert) {
-    const text = `बोलसेहत — अलर्ट (${new Date().toLocaleDateString('hi-IN')} ${alert.time})\n${alert.text}\nनोट: यह निदान नहीं है। कृपया डॉक्टर से सलाह लें।`
-    const done = () => markAlertShared(alert.id)
+    const text = L('alertShareText', { date: fmtDate(new Date()), time: fmtTime(alert.time), text: alertText(alert) })
+    const done = (via) => markAlertShared(alert.id, via)
     if (navigator.share) {
-      navigator.share({ title: 'बोलसेहत — अलर्ट', text }).then(done).catch(() => { /* cancelled */ })
+      navigator.share({ title: L('alertShareTitle'), text }).then(() => done('share')).catch(() => { /* cancelled */ })
     } else {
       navigator.clipboard.writeText(text).then(() => {
-        done()
-        say('अलर्ट कॉपी हो गया है — अब इसे परिवार को भेज दीजिए, जैसे WhatsApp पर।')
+        done('copy')
+        say(L('alertCopied'))
       }).catch(() => {
-        say('कॉपी नहीं हो पाया। कृपया अलर्ट नीचे से पढ़कर परिवार को बता दीजिए।')
+        say(L('alertCopyFail'))
+      })
+    }
+  }
+
+  // Per-dose share: medicine name + time taken today + date, active language.
+  function shareDose(med) {
+    const entry = todayLog[med.id]
+    if (!entry) return
+    const text = L('doseShareText', { date: fmtDate(new Date()), name: dispName(med), time: fmtTime(entryTime(entry)) })
+    if (navigator.share) {
+      navigator.share({ title: L('doseShareTitle'), text }).catch(() => { /* cancelled */ })
+    } else {
+      navigator.clipboard.writeText(text).then(() => {
+        say(L('doseShareCopied'))
+      }).catch(() => {
+        say(L('doseShareCopyFail'))
       })
     }
   }
@@ -569,43 +813,43 @@ export default function App() {
   function handleAddMedSpeech(text) {
     // Awaiting a time for a pending medicine?
     if (pendingMed && !pendingMed.time) {
-      const time = parseTimeFromSpeech(text)
+      const time = parseTimeFor(text)
       if (!time) {
-        say(`कृपया ${pendingMed.name} का समय बोलिए — जैसे, सुबह 8 बजे।`)
+        say(L('addMedAskTime', { name: pendingMed.name }))
         return
       }
       setPendingMed({ name: pendingMed.name, time })
-      say(`आपने कहा — ${pendingMed.name}, ${formatTimeHindi(time)}। क्या यह सही है? हाँ या नहीं बोलिए।`)
+      say(L('addMedConfirm', { name: pendingMed.name, time: fmtTime(time) }))
       return
     }
     // Confirming a pending medicine?
     if (pendingMed && pendingMed.time) {
-      const yn = parseYesNo(text)
+      const yn = parseYesNoFor(text)
       if (yn === 'yes') { confirmAddMed(); return }
       if (yn === 'no') {
         setPendingMed(null)
-        say('ठीक है, दवाई नहीं जोड़ी गई।')
+        say(L('addMedNo'))
         return
       }
       registerVoiceFail()
-      say('कृपया हाँ या नहीं बोलिए — क्या यह दवाई और समय सही है?')
+      say(L('addMedConfirmAsk'))
       return
     }
-    const time = parseTimeFromSpeech(text)
-    const name = extractMedName(text)
+    const time = parseTimeFor(text)
+    const name = extractMedNameFor(text)
     if (!name) {
       registerVoiceFail()
-      say('दवाई का नाम समझ नहीं आया। कृपया नाम बोलिए, जैसे — बीपी की गोली सुबह 8 बजे।')
+      say(L('addMedNotUnderstood'))
       return
     }
     if (!time) {
       // Never silently default to 08:00 — ask for the time.
       setPendingMed({ name, time: null })
-      say(`आपने कहा — ${name}। इसका समय क्या है? कृपया बोलिए, जैसे सुबह 8 बजे।`)
+      say(L('addMedAskTime2', { name }))
       return
     }
     setPendingMed({ name, time })
-    say(`आपने कहा — ${name}, ${formatTimeHindi(time)}। क्या यह सही है? हाँ या नहीं बोलिए।`)
+    say(L('addMedConfirm', { name, time: fmtTime(time) }))
   }
 
   function confirmAddMed() {
@@ -618,129 +862,177 @@ export default function App() {
   function addMed(name, time) {
     const trimmed = name.trim()
     if (!trimmed) return
+    // Empty/invalid time is rejected, never stored and never announced
+    // as success (an empty time used to wipe the whole list on reload).
+    if (!isValidTimeString(time)) {
+      say(L('addMedInvalidTime'))
+      return
+    }
     if (meds.some((m) => normalizeMedName(m.name) === normalizeMedName(trimmed))) {
-      say(`${trimmed} पहले से सूची में है।`)
+      say(L('addMedExists', { name: trimmed }))
       return
     }
     const med = { id: newMedId(), name: trimmed, time, note: '' }
     const next = [...meds, med]
-    if (!saveJSON(KEYS.meds, next)) {
-      say('दवाई जोड़ी नहीं जा पाई — आपके ब्राउज़र में जानकारी सहेजी नहीं जा रही है।')
+    if (!saveKey(KEYS.meds, next)) {
+      say(L('addMedSaveFail'))
       return
     }
     setMeds(next)
     setNewMedName('')
-    say(`${med.name} जोड़ दी गई है, समय ${formatTimeHindi(time)}।`)
+    setNewMedTime('')
+    say(L('addMedAdded', { name: dispName(med), time: fmtTime(time) }))
   }
 
-  // ---------- Evening check-in ----------
+  // ---------- Evening check-in (gated on confirmation, like everything else) ----------
+  function askCheckin(mood) {
+    const question = todaysCheckin
+      ? L('checkinReplaceAsk', { old: moodLabel(todaysCheckin.mood), mood: moodLabel(mood) })
+      : L('checkinConfirmAsk', { mood: moodLabel(mood) })
+    setPendingCheckin({ mood })
+    say(question)
+  }
+
   function recordCheckin(mood) {
     const next = { ...checkins, [key]: { mood, time: new Date().toTimeString().slice(0, 5) } }
-    if (!saveJSON(KEYS.checkins, next)) {
-      say('आज का हाल दर्ज नहीं हो पाया — जानकारी सहेजी नहीं जा रही है।')
+    if (!saveKey(KEYS.checkins, next)) {
+      say(L('checkinSaveFail'))
       return
     }
     setCheckins(next)
     if (mood === 'kharab') {
-      createAlert('checkin-kharab', `शाम की जाँच: आज तबीयत खराब है (${new Date().toLocaleDateString('hi-IN')}) — कृपया परिवार से बात कीजिए।`)
+      createAlert('checkin-kharab', L('checkinKharabAlert', { date: fmtDate(new Date()) }), { key: 'checkinKharabAlert', vars: { date: key } })
     }
-    say(MOOD_ACK[mood])
+    say(moodAckFor(lang, mood))
   }
 
   function handleCheckinSpeech(text) {
-    const mood = parseMood(text)
-    if (!mood) {
+    if (pendingCheckin) {
+      const yn = parseYesNoFor(text)
+      if (yn === 'yes') {
+        const { mood } = pendingCheckin
+        setPendingCheckin(null)
+        recordCheckin(mood)
+        return
+      }
+      if (yn === 'no') {
+        setPendingCheckin(null)
+        say(L('tapConfirmNo'))
+        return
+      }
       registerVoiceFail()
-      say('माफ़ कीजिए, समझ नहीं आया। कृपया बताइए — आज अच्छा, ठीक-ठाक, या खराब रहा?')
+      say(L('tapSayYesNo'))
       return
     }
-    recordCheckin(mood)
+    const mood = parseMoodFor(text)
+    if (!mood) {
+      registerVoiceFail()
+      say(L('checkinNotUnderstood'))
+      return
+    }
+    askCheckin(mood)
   }
 
   // ---------- Notifications (browser, opt-in) ----------
-  // Ask permission from a tap only. Denied / unsupported / error → the
-  // app simply stays on spoken reminders; nothing throws, nothing breaks.
+  // Ask permission from a tap only, and only AFTER the in-app explanation
+  // (notifications arrive only while the app is open; they show on the
+  // lock screen, with a generic body that names no medicine). Denied /
+  // unsupported / error → the app simply stays on spoken reminders.
   async function enableNotifications() {
     if (!notifSupported()) {
-      say('इस ब्राउज़र में सूचना नहीं चलती। आवाज़ वाला रिमाइंडर ऐप खुला हो तब भी काम करेगा।')
+      say(L('notifUnsupported'))
       return
     }
     const perm = await requestNotificationPermission()
     if (perm === 'granted') {
       setNotifOn(true)
-      say('सूचना चालू हो गई है। दवाई का समय होने पर सूचना भी आएगी।')
+      say(L('notifEnabled'))
     } else {
       setNotifOn(false)
-      say('सूचना की अनुमति नहीं मिली — कोई बात नहीं, आवाज़ वाला रिमाइंडर ऐप खुला हो तब काम करेगा।')
+      say(L('notifDenied'))
     }
   }
 
   // ---------- Voice-failure fallback (after 2 failed tries) ----------
-  // हाँ / नहीं answer whatever confirmation is pending; with nothing
-  // pending, हाँ means "हाँ, मैंने दवाई ले ली" and opens the dose choice.
+  // yes / no answers whatever confirmation is pending; with nothing
+  // pending, yes means "yes, I took a medicine" and opens the dose choice.
   function fallbackYes() {
     setVoiceFails(0)
-    if (pendingDose) { confirmDose(); return }
-    if (pendingTapDose) { confirmTapDose(); return }
+    if (pendingDose) { confirmDose('tap'); return }
+    if (pendingTapDose) { confirmTapDose('tap'); return }
     if (pendingSymptom) { confirmSymptom(); return }
     if (pendingMed && pendingMed.time) { confirmAddMed(); return }
+    if (pendingCheckin) {
+      const { mood } = pendingCheckin
+      setPendingCheckin(null)
+      recordCheckin(mood)
+      return
+    }
+    if (pendingDelete) {
+      const med = pendingDelete
+      setPendingDelete(null)
+      deleteMed(med)
+      return
+    }
     if (remaining.length === 0) {
-      say('आज की सारी दवाइयाँ पहले ही दर्ज हो चुकी हैं।')
+      say(L('allDosesDone'))
       return
     }
     if (remaining.length === 1) { chooseDose(remaining[0]); return }
     setAwaitingDoseChoice(true)
-    say(`कौन सी दवाई ले ली है? ${remaining.map((m) => m.name).join(', ')} में से नीचे बटन दबाकर चुनिए।`)
+    say(L('fallbackWhichOne', { names: remaining.map((m) => dispName(m)).join(', ') }))
   }
 
   function fallbackNo() {
     setVoiceFails(0)
-    if (pendingDose) { setPendingDose(null); setAwaitingDoseChoice(false); say('ठीक है, दर्ज नहीं किया।'); return }
-    if (pendingTapDose) { setPendingTapDose(null); say('ठीक है, दर्ज नहीं किया।'); return }
-    if (pendingSymptom) { setPendingSymptom(null); say('ठीक है, यह सारांश हट गया।'); return }
-    if (pendingMed) { setPendingMed(null); say('ठीक है, दवाई नहीं जोड़ी गई।'); return }
-    say('ठीक है — बटन से काम चलाइए, या फिर से बोलिए।')
-  }
-
-  // "मदद चाहिए" does something real: it opens the family-alert share
-  // flow — an unsent alert is shared, otherwise a "मदद चाहिए" alert is
-  // created and shared right away (share sheet, else copy for WhatsApp).
-  function fallbackHelp() {
-    setVoiceFails(0)
-    const pending = alerts.find((a) => a.status === 'pending')
-    if (pending) {
-      say('परिवार को अलर्ट भेज रहे हैं — शेयर शीट से परिवार को भेज दीजिए, या परिवार को फोन कीजिए।')
-      shareAlert(pending)
+    if (pendingDose) { setPendingDose(null); setAwaitingDoseChoice(false); say(L('tapConfirmNo')); return }
+    if (pendingTapDose) { setPendingTapDose(null); say(L('tapConfirmNo')); return }
+    if (pendingSymptom) {
+      setPendingSymptom(null)
+      setSymptomDraft(null)
+      setAwaitingAnswer(null)
+      setSymptomQuestion('')
+      say(L('symptomConfirmNo'))
       return
     }
-    const alert = createAlert('help', 'मदद चाहिए — आवाज़ समझ नहीं आ रही है। कृपया परिवार से संपर्क कीजिए।')
-    say('मदद के लिए अलर्ट बन गया है — इसे परिवार को भेज दीजिए, या परिवार को फोन कीजिए।')
-    shareAlert(alert)
+    if (pendingMed) { setPendingMed(null); say(L('addMedNo')); return }
+    if (pendingCheckin) { setPendingCheckin(null); say(L('tapConfirmNo')); return }
+    if (pendingDelete) { setPendingDelete(null); say(L('tapConfirmNo')); return }
+    say(L('fallbackNoPending'))
   }
 
-  // Pick a remaining dose from the big buttons (bare "दवाई ले ली" choice):
+  // "I need help" does something real: it creates a family alert. The tap
+  // itself is the confirmation to record — but sharing stays a tap: the
+  // alert appears below with its own share button, never auto-opened.
+  function fallbackHelp() {
+    setVoiceFails(0)
+    createAlert('help', L('fallbackHelpAlert'), { key: 'fallbackHelpAlert', vars: {} })
+    say(L('fallbackHelpCreated'))
+  }
+
+  // Pick a remaining dose from the big buttons (bare "took my medicine" choice):
   // still asks for confirmation — nothing is ever logged unconfirmed.
   function chooseDose(med) {
     if (takenIds.has(med.id)) {
       setAwaitingDoseChoice(false)
-      say(`${med.name} आज पहले ही दर्ज हो चुकी है।`)
+      say(L('doseAlreadyTaken', { name: dispName(med) }))
       return
     }
     setAwaitingDoseChoice(false)
     setPendingDose(med)
-    say(`आपने कहा — ${med.name} ले ली है। क्या यह सही है? हाँ या नहीं बोलिए।`)
+    say(L('doseConfirmAsk', { name: dispName(med) }))
   }
 
-  // ---------- Wipe everything ----------
+  // ---------- Wipe everything (in-app confirm — no native dialog) ----------
   // Storage is cleared AND every piece of state is emptied — the medicine
   // list is genuinely empty afterwards (no demo seeds come back: the
   // persist effect re-saves the empty list, so a reload stays empty too).
   function wipeAllData() {
-    if (!window.confirm('सारी जानकारी (दवाइयाँ, हिसाब, लक्षण, अलर्ट) इस ब्राउज़र से मिटानी है? यह वापस नहीं आएगी।')) return
     clearAllStoredData()
     setMeds([])
     setLog({})
     setSymptom(null)
+    setSymptomDraft(null)
     setCheckins({})
     setAlerts([])
     setOnboarded(false)
@@ -751,214 +1043,274 @@ export default function App() {
     setPendingTapDose(null)
     setPendingSymptom(null)
     setPendingMed(null)
+    setPendingCheckin(null)
+    setPendingDelete(null)
     setSymptomQuestion('')
     setAwaitingAnswer(null)
     setAwaitingDoseChoice(false)
     setVoiceFails(0)
     setHeard('')
     setNewMedName('')
+    setNewMedTime('')
     setSymptomText('')
-    say('आपकी सारी जानकारी मिटा दी गई है। दवाई की सूची अब खाली है — नई दवाई नीचे से जोड़िए।')
+    setPendingWipe(false)
+    say(L('wipeDone'))
   }
 
-  const micLabel = (mode, label) => (listening === mode ? 'सुन रहे हैं… कृपया बोलिए' : label)
+  function clearTodayLog() {
+    const next = { ...log, [key]: {} }
+    if (saveKey(KEYS.log, next)) {
+      setLog(next)
+      setLastLogged(null)
+      say(L('clearLogDone'))
+    } else {
+      say(L('undoFailed'))
+    }
+    setPendingClearLog(false)
+  }
+
+  // ---------- Language switch ----------
+  function switchLanguage() {
+    const next = lang === 'hi' ? 'en' : 'hi'
+    setLang(next)
+    const greeting = t(next, 'greeting')
+    setMessage(greeting)
+    speak(greeting, next)
+  }
+
+  const micLabel = (mode, label) => (listening === mode ? L('listeningMic') : label)
   const todaysCheckin = checkins[key]
   const pendingAlerts = alerts.filter((a) => a.status === 'pending')
+  const hasSeedMeds = meds.some((m) => isSeedMedId(m.id))
+  // voiceStatus() once per render (not three times in one expression).
+  const voiceNow = voiceStatus(lang)
 
   return (
     <div className="app">
       <header className="header">
         <h1>🩺 बोलसेहत</h1>
-        <p className="tagline">बोलकर दवाई, बोलकर सेहत — बुज़ुर्गों के लिए आवाज़ वाला साथी</p>
+        <p className="tagline">{L('tagline')}</p>
+        <div className="header-actions">
+          <button className="lang-btn" onClick={switchLanguage} aria-label={lang === 'hi' ? L('langToggleAriaEn') : L('langToggleAriaHi')}>
+            🌐 {lang === 'hi' ? L('langToggleToEnglish') : L('langToggleToHindi')}
+          </button>
+          <button className="help-btn" onClick={() => setOnboarded(false)} aria-label={L('helpBtnAria')}>{L('helpBtn')}</button>
+        </div>
       </header>
 
       {!srSupported && (
         <div className="warning" role="alert">
-          ⚠ इस ब्राउज़र में आवाज़ से बोलना (Speech Recognition) नहीं चलता।
-          आवाज़ के लिए कृपया <strong>Chrome या Edge</strong> ब्राउज़र इस्तेमाल करें — और आवाज़ के लिए इंटरनेट चाहिए।
-          फिर भी नीचे दिए बटन और लिखने का विकल्प काम करेंगे।
+          {L('srUnsupported')}
         </div>
       )}
 
       {saveFailed && (
         <div className="warning" role="alert">
-          ⚠ जानकारी इस ब्राउज़र में सहेजी नहीं जा रही है (प्राइवेट मोड हो सकता है)। दवाई दर्ज करने पर भी वह सहेजी नहीं जाएगी — कृपया सामान्य मोड में खोलिए।
+          {L('saveFailed')}
         </div>
       )}
 
       {!onboarded && (
         <section className="card onboard">
-          <h2>पहली बार? यह बहुत आसान है</h2>
-          <p className="hint">बोलसेहत में सब कुछ बोलकर होता है — टाइप करने की ज़रूरत नहीं।</p>
-          <p className="log-line">1️⃣ दवाई ली हो तो माइक दबाकर बोलिए — “बीपी की गोली ले ली”</p>
-          <p className="log-line">2️⃣ आज की बची हुई दवाई पूछिए — “कौन सी दवाई बची है?”</p>
-          <p className="log-line">3️⃣ तबीयत खराब लगे तो बोलिए — “मुझे बुखार है”</p>
-          <p className="log-line">4️⃣ शाम को बताइए — आज अच्छा, ठीक-ठाक, या खराब रहा</p>
-          <p className="hint">आवाज़ के लिए Chrome या Edge और इंटरनेट चाहिए। आपकी जानकारी सिर्फ़ इसी ब्राउज़र में रहती है — कहीं नहीं भेजी जाती, और आप इसे कभी भी मिटा सकते हैं। यह ऐप डॉक्टर की जगह नहीं लेता — गंभीर लक्षण पर तुरंत परिवार या डॉक्टर से संपर्क करें।</p>
-          <button className="big-btn yes" onClick={() => setOnboarded(true)}>समझ गया — शुरू कीजिए</button>
+          <h2>{L('onboardTitle')}</h2>
+          <p className="hint">{L('onboardHint')}</p>
+          <p className="log-line">{L('onboardStep1')}</p>
+          <p className="log-line">{L('onboardStep2')}</p>
+          <p className="log-line">{L('onboardStep3')}</p>
+          <p className="log-line">{L('onboardStep4')}</p>
+          <div className="privacy-box">
+            <h3>{L('onboardPrivacyTitle')}</h3>
+            <ul>
+              <li>{L('onboardPrivacy1')}</li>
+              <li>{L('onboardPrivacy2')}</li>
+              <li>{L('onboardPrivacy3')}</li>
+              <li>{L('onboardPrivacy4')}</li>
+            </ul>
+            <p>{L('onboardSharedDevice')}</p>
+          </div>
+          <button className="big-btn yes" onClick={() => setOnboarded(true)}>{L('onboardStart')}</button>
         </section>
       )}
 
       {/* What the app heard / said — always on screen, very large */}
       <section className="spoken" aria-live="polite">
-        <p className="spoken-label">बोलसेहत कह रही है:</p>
+        <p className="spoken-label">{L('spokenLabel')}</p>
         <p className="spoken-text">{message}</p>
-        {heard && <p className="heard">आपने कहा: “{heard}”</p>}
+        {heard && <p className="heard">{L('heardPrefix')} “{heard}”</p>}
         {listening && (
-          <p className="listening">🎙 सुन रहे हैं… कृपया बोलिए</p>
+          <p className="listening">{L('listeningText')}</p>
         )}
         {listening && (
-          <button className="stop-btn" onClick={() => stopListening(false)}>✋ रुकिए</button>
+          <button className="stop-btn" onClick={() => stopListening(false)}>{L('stopBtn')}</button>
         )}
       </section>
 
       {voiceFails >= 2 && (
         <section className="card onboard" role="alert">
-          <h2>आवाज़ दो बार समझ नहीं आई</h2>
-          <p className="hint">कोई बात नहीं — नीचे बड़े बटन से काम चलाइए, बार-बार बोलने की ज़रूरत नहीं।</p>
+          <h2>{L('fallbackTitle')}</h2>
+          <p className="hint">{L('fallbackHint')}</p>
           <div className="share-row">
-            <button className="big-btn yes" onClick={fallbackYes}>✅ हाँ</button>
-            <button className="big-btn no" onClick={fallbackNo}>❌ नहीं</button>
-            <button className="big-btn" onClick={fallbackHelp}>🙏 मदद चाहिए</button>
+            <button className="big-btn yes" onClick={fallbackYes}>{L('fallbackYes')}</button>
+            <button className="big-btn no" onClick={fallbackNo}>{L('fallbackNo')}</button>
+            <button className="big-btn" onClick={fallbackHelp}>{L('fallbackHelp')}</button>
           </div>
-          <button className="small-btn" onClick={() => setVoiceFails(0)}>🔄 फिर से कोशिश कीजिए</button>
+          <button className="small-btn" onClick={() => setVoiceFails(0)}>{L('fallbackRetry')}</button>
         </section>
       )}
 
       {/* Flow A — log a dose */}
       <section className="card">
-        <h2>1️⃣ दवाई ले ली — दर्ज कीजिए</h2>
-        <p className="hint">बोलिए: “मैंने बीपी की गोली ले ली” या “दवाई ले ली”</p>
-        <button className="mic-btn" aria-label="दवाई दर्ज करने के लिए बोलिए" onClick={() => listen('dose', handleDoseSpeech)} disabled={listening === 'dose'}>
-          {micLabel('dose', '🎤 बोलिए — दवाई ले ली')}
+        <h2>{L('doseTitle')}</h2>
+        <p className="hint">{L('doseHint')}</p>
+        <button className="mic-btn" aria-label={L('doseMicAria')} onClick={() => listen('dose', handleDoseSpeech)} disabled={listening === 'dose'}>
+          {micLabel('dose', L('doseMic'))}
         </button>
         {awaitingDoseChoice && remaining.length > 0 && (
           <div className="question">
-            <p>❓ कौन सी दवाई ली? नीचे से चुनिए — या नाम बोलिए:</p>
+            <p>{L('doseChoiceQ')}</p>
             <div className="share-row">
               {remaining.map((m) => (
-                <button key={m.id} className="big-btn" onClick={() => chooseDose(m)}>{m.name} — {formatTimeHindi(m.time)}</button>
+                <button key={m.id} className="big-btn" onClick={() => chooseDose(m)}>{dispName(m)} — {fmtTime(m.time)}</button>
               ))}
             </div>
           </div>
         )}
         {pendingDose && (
           <div className="confirm">
-            <p>क्या आपने <strong>{pendingDose.name}</strong> ले ली है?</p>
-            <button className="big-btn yes" onClick={confirmDose}>✅ हाँ, सही है</button>
-            <button className="big-btn no" onClick={() => { setPendingDose(null); say('ठीक है, दर्ज नहीं किया। फिर से बोलिए।') }}>❌ नहीं, गलत है</button>
+            <p>{L('confirmDoseBefore')}<strong>{dispName(pendingDose)}</strong>{L('confirmDoseAfter')}</p>
+            <button className="big-btn yes" onClick={() => confirmDose('tap')}>{L('yesCorrect')}</button>
+            <button className="big-btn no" onClick={() => { setPendingDose(null); say(L('doseConfirmNoTap')) }}>{L('noWrong')}</button>
           </div>
         )}
         {pendingTapDose && (
           <div className="confirm">
-            <p>क्या आपने <strong>{pendingTapDose.name}</strong> ले ली है?</p>
-            <button className="big-btn yes" onClick={confirmTapDose}>✅ हाँ, सही है</button>
-            <button className="big-btn no" onClick={() => { setPendingTapDose(null); say('ठीक है, दर्ज नहीं किया।') }}>❌ नहीं, गलत है</button>
+            <p>{L('confirmDoseBefore')}<strong>{dispName(pendingTapDose)}</strong>{L('confirmDoseAfter')}</p>
+            <button className="big-btn yes" onClick={() => confirmTapDose('tap')}>{L('yesCorrect')}</button>
+            <button className="big-btn no" onClick={() => { setPendingTapDose(null); say(L('tapConfirmNo')) }}>{L('noWrong')}</button>
           </div>
         )}
         {lastLogged && (
           <p className="log-line">
-            पिछली दवाई गलत दर्ज हो गई हो तो{' '}
-            <button className="small-btn" onClick={undoLastDose}>↩ वापस लीजिए</button>
+            {L('undoPrefix')}{' '}
+            <button className="small-btn" onClick={undoLastDose}>{L('undoBtn')}</button>
           </p>
         )}
       </section>
 
       {/* Flow B — what's left today */}
       <section className="card">
-        <h2>2️⃣ आज की दवाई</h2>
-        <p className="hint">बोलिए: “आज की कौन सी दवाई बची है?”</p>
-        <button className="big-btn" onClick={handleRemaining}>📋 आज की दवाई बताइए</button>
-        <button className="mic-btn secondary" aria-label="बची हुई दवाई पूछने के लिए बोलिए" onClick={() => listen('remaining', () => handleRemaining())} disabled={listening === 'remaining'}>
-          {micLabel('remaining', '🎤 बोलिए — कौन सी दवाई बची है?')}
+        <h2>{L('remainingTitle')}</h2>
+        <p className="hint">{L('remainingHint')}</p>
+        <button className="big-btn" onClick={handleRemaining}>{L('remainingBtn')}</button>
+        <button className="mic-btn secondary" aria-label={L('remainingMicAria')} onClick={() => listen('remaining', () => handleRemaining())} disabled={listening === 'remaining'}>
+          {micLabel('remaining', L('remainingMic'))}
         </button>
-        <button className="big-btn" onClick={() => { if (notifOn) { setNotifOn(false); say('सूचना बंद कर दी गई है — आवाज़ वाला रिमाइंडर चलता रहेगा।') } else { enableNotifications() } }}>
-          {notifOn ? '🔔 सूचना चालू है — बंद कीजिए' : '🔔 सूचना चालू कीजिए'}
+        <button className="big-btn" onClick={() => { if (notifOn) { setNotifOn(false); say(L('notifOff')) } else { setNotifExplain(true) } }}>
+          {notifOn ? L('notifOnBtn') : L('notifOffBtn')}
         </button>
+        {notifExplain && !notifOn && (
+          <div className="confirm">
+            <p>{L('notifExplain')}</p>
+            <button className="big-btn yes" onClick={() => { setNotifExplain(false); enableNotifications() }}>{L('notifExplainUnderstand')}</button>
+            <button className="big-btn no" onClick={() => setNotifExplain(false)}>{L('notifExplainCancel')}</button>
+          </div>
+        )}
         {meds.length === 0 ? (
-          <p className="hint">सूची में कोई दवाई नहीं है — नीचे से एक दवाई जोड़िए।</p>
+          <p className="hint">{L('noMeds')}</p>
         ) : (
           <ul className="med-list">
             {meds.map((m) => {
               const taken = takenIds.has(m.id)
               return (
-                <li key={m.id} className={taken ? 'taken' : 'pending'}>
-                  <span><strong>{m.name}</strong> — {formatTimeHindi(m.time)} {m.note ? `(${m.note})` : ''}</span>
-                  {taken
-                    ? <span className="status">✅ ली गई ({todayLog[m.id]})</span>
-                    : (
-                      <span className="med-actions">
-                        <button className="small-btn" onClick={() => requestTapDose(m)}>ले ली ✓</button>
-                        <button className="small-btn danger" aria-label={`${m.name} हटाइए`} onClick={() => { if (window.confirm(`${m.name} सूची से हटानी है?`)) deleteMed(m) }}>हटाइए</button>
-                      </span>
-                    )}
+                <li key={m.id} className={`med-item ${taken ? 'taken' : 'pending'}`}>
+                  <div className="med-main">
+                    <span><strong>{dispName(m)}</strong>{isSeedMedId(m.id) ? ` ${L('demoTag')}` : ''} — {fmtTime(m.time)} {dispNote(m) ? `(${dispNote(m)})` : ''}</span>
+                    {taken
+                      ? <span className="status">{L('takenStatus', { time: fmtTime(entryTime(todayLog[m.id])) })}</span>
+                      : <button className="small-btn" onClick={() => requestTapDose(m)}>{L('takeBtn')}</button>}
+                  </div>
+                  {!taken && (
+                    <div className="med-delete-row">
+                      <button className="small-btn danger" aria-label={L('removeAria', { name: dispName(m) })} onClick={() => setPendingDelete(m)}>{L('removeBtn')}</button>
+                    </div>
+                  )}
                 </li>
               )
             })}
           </ul>
         )}
+        {hasSeedMeds && (
+          <p className="hint">{L('seedDemoNote')}</p>
+        )}
+        {pendingDelete && (
+          <div className="confirm">
+            <p>{L('deleteMedAsk', { name: dispName(pendingDelete) })}</p>
+            <button className="big-btn yes" onClick={() => { const med = pendingDelete; setPendingDelete(null); deleteMed(med) }}>{L('fallbackYes')}</button>
+            <button className="big-btn no" onClick={() => { setPendingDelete(null); say(L('tapConfirmNo')) }}>{L('fallbackNo')}</button>
+          </div>
+        )}
         {missed.length > 0 && (
-          <p className="missed">⏰ छूटी हुई दवाई: {missed.map((m) => m.name).join(', ')} — कृपया ध्यान दीजिए।</p>
+          <p className="missed">{L('missedText', { names: missed.map((m) => dispName(m)).join(', ') })}</p>
         )}
       </section>
 
       {/* Flow C — symptom intake */}
       <section className="card">
-        <h2>3️⃣ तबीयत बताइए</h2>
-        <p className="hint">बोलिए: “मुझे बुखार है” या “सिर में दर्द है” — ऐप {SYMPTOMS.length} लक्षण समझता है</p>
-        <button className="mic-btn" aria-label="लक्षण बताने के लिए बोलिए" onClick={() => listen('symptom', handleSymptomSpeech)} disabled={listening === 'symptom'}>
-          {micLabel('symptom', '🎤 बोलिए — तबीयत बताइए')}
+        <h2>{L('symptomTitle')}</h2>
+        <p className="hint">{L('symptomHint', { count: SYMPTOMS.length })}</p>
+        <button className="mic-btn" aria-label={L('symptomMicAria')} onClick={() => listen('symptom', handleSymptomSpeech)} disabled={listening === 'symptom'}>
+          {micLabel('symptom', L('symptomMic'))}
         </button>
         <div className="type-fallback">
           <input
             type="text"
             value={symptomText}
             onChange={(e) => setSymptomText(e.target.value)}
-            placeholder="यहाँ लिखिए: मुझे बुखार है"
-            aria-label="लक्षण लिखिए"
+            placeholder={L('symptomInputPlaceholder')}
+            aria-label={L('symptomInputAria')}
           />
           <button className="big-btn" onClick={() => { if (symptomText.trim()) { setHeard(symptomText.trim()); handleSymptomSpeech(symptomText.trim()); setSymptomText('') } }}>
-            भेजिए
+            {L('symptomSendBtn')}
           </button>
         </div>
 
         {symptomQuestion && (
           <div className="question">
-            <p>❓ {symptomQuestion}</p>
-            <button className="mic-btn secondary" aria-label="सवाल का जवाब बोलकर दीजिए" onClick={() => listen('symptom', handleSymptomSpeech)} disabled={listening === 'symptom'}>
-              {micLabel('symptom', '🎤 बोलिए — जवाब दीजिए')}
+            <p>❓ {L(symptomQuestion)}</p>
+            <button className="mic-btn secondary" aria-label={L('symptomAnswerMicAria')} onClick={() => listen('symptom', handleSymptomSpeech)} disabled={listening === 'symptom'}>
+              {micLabel('symptom', L('symptomAnswerMic'))}
             </button>
           </div>
         )}
 
         {pendingSymptom && pendingSymptom.symptoms.length > 0 && (
           <div className="summary pending-summary">
-            <h3>📝 क्या यह सही है?</h3>
-            <p><strong>लक्षण:</strong> {symptomLabels(pendingSymptom.symptoms)}</p>
-            <p><strong>कब से:</strong> {pendingSymptom.since || 'बताया नहीं'}</p>
-            <p><strong>कितना तेज़:</strong> {pendingSymptom.severity || 'बताई नहीं'}</p>
-            <p className="hint">सही होने पर ही यह दर्ज होगा — गलत हो तो “नहीं” बोलिए या दबाइए।</p>
+            <h3>{L('pendingSummaryTitle')}</h3>
+            <p><strong>{L('summarySymptomLabel')}</strong> {labelsFor(pendingSymptom.symptoms)}</p>
+            <p><strong>{L('summarySinceLabel')}</strong> {pendingSymptom.since ? sinceText(pendingSymptom.since) : L('notToldSince')}</p>
+            <p><strong>{L('summarySeverityLabel')}</strong> {pendingSymptom.severity ? severityText(pendingSymptom.severity) : L('notToldSeverity')}</p>
+            <p className="hint">{L('pendingHint')}</p>
             <div className="share-row">
-              <button className="big-btn yes" onClick={confirmSymptom}>✅ हाँ, सही है</button>
-              <button className="big-btn no" onClick={() => { setPendingSymptom(null); say('ठीक है, यह सारांश हट गया। कृपया लक्षण फिर से बोलिए।') }}>❌ नहीं, गलत है</button>
+              <button className="big-btn yes" onClick={confirmSymptom}>{L('yesCorrect')}</button>
+              <button className="big-btn no" onClick={() => { setPendingSymptom(null); setSymptomDraft(null); setAwaitingAnswer(null); setSymptomQuestion(''); say(L('symptomConfirmNo')) }}>{L('noWrong')}</button>
             </div>
           </div>
         )}
 
         {symptom && symptom.symptoms.length > 0 && (
           <div className="summary">
-            <h3>📝 लक्षण सारांश — दर्ज हो गया</h3>
-            <p><strong>लक्षण:</strong> {symptomLabels(symptom.symptoms)}</p>
-            <p><strong>कब से:</strong> {symptom.since || 'बताया नहीं'}</p>
-            <p><strong>कितना तेज़:</strong> {symptom.severity || 'बताई नहीं'}</p>
-            <p className="general-advice">💧 सामान्य सलाह: पानी पीजिए, आराम कीजिए। यह निदान या इलाज नहीं है — डॉक्टर से सलाह लें।</p>
+            <h3>{L('confirmedTitle')}</h3>
+            <p><strong>{L('summarySymptomLabel')}</strong> {labelsFor(symptom.symptoms)}</p>
+            <p><strong>{L('summarySinceLabel')}</strong> {symptom.since ? sinceText(symptom.since) : L('notToldSince')}</p>
+            <p><strong>{L('summarySeverityLabel')}</strong> {symptom.severity ? severityText(symptom.severity) : L('notToldSeverity')}</p>
+            <p className="general-advice">{L('generalAdvice')}</p>
             {symptom.redFlag && (
-              <p className="red-flag" role="alert">🚨 कृपया तुरंत परिवार को सूचित करें! यह लक्षण गंभीर हो सकता है — तुरंत मदद लीजिए।</p>
+              <p className="red-flag" role="alert">{L('redFlagBanner')}</p>
             )}
             <pre className="summary-text">{confirmedSummaryText}</pre>
             <div className="share-row">
-              <button className="big-btn yes" onClick={shareSummary}>📤 शेयर कीजिए</button>
-              <button className="big-btn" onClick={copySummary}>{copied ? '✅ कॉपी हो गया' : '📋 कॉपी कीजिए'}</button>
+              <button className="big-btn yes" onClick={shareSummary}>{L('shareBtn')}</button>
+              <button className="big-btn" onClick={copySummary}>{copied ? L('copiedBtn') : L('copyBtn')}</button>
             </div>
           </div>
         )}
@@ -966,101 +1318,129 @@ export default function App() {
 
       {/* Evening check-in */}
       <section className="card">
-        <h2>🌆 शाम की जाँच — आज कैसा रहा?</h2>
-        <p className="hint">बोलिए: “आज अच्छा रहा” — या नीचे एक बटन दबाइए</p>
-        <button className="mic-btn secondary" aria-label="शाम की जाँच के लिए बोलिए" onClick={() => listen('checkin', handleCheckinSpeech)} disabled={listening === 'checkin'}>
-          {micLabel('checkin', '🎤 बोलिए — आज कैसा रहा?')}
+        <h2>{L('checkinTitle')}</h2>
+        <p className="hint">{L('checkinHint')}</p>
+        <button className="mic-btn secondary" aria-label={L('checkinMicAria')} onClick={() => listen('checkin', handleCheckinSpeech)} disabled={listening === 'checkin'}>
+          {micLabel('checkin', L('checkinMic'))}
         </button>
         <div className="share-row">
-          <button className="big-btn yes" onClick={() => recordCheckin('accha')}>😊 अच्छा</button>
-          <button className="big-btn" onClick={() => recordCheckin('theek')}>😐 ठीक-ठाक</button>
-          <button className="big-btn no" onClick={() => recordCheckin('kharab')}>😟 खराब</button>
+          <button className="big-btn mood-btn-accha" onClick={() => askCheckin('accha')}>😊 {L('moodLabelAccha')}</button>
+          <button className="big-btn mood-btn-theek" onClick={() => askCheckin('theek')}>😐 {L('moodLabelTheek')}</button>
+          <button className="big-btn mood-btn-kharab" onClick={() => askCheckin('kharab')}>😟 {L('moodLabelKharab')}</button>
         </div>
+        {pendingCheckin && (
+          <div className="confirm">
+            <p>{todaysCheckin ? L('checkinReplaceAsk', { old: moodLabel(todaysCheckin.mood), mood: moodLabel(pendingCheckin.mood) }) : L('checkinConfirmAsk', { mood: moodLabel(pendingCheckin.mood) })}</p>
+            <button className="big-btn yes" onClick={() => { const { mood } = pendingCheckin; setPendingCheckin(null); recordCheckin(mood) }}>{L('fallbackYes')}</button>
+            <button className="big-btn no" onClick={() => { setPendingCheckin(null); say(L('tapConfirmNo')) }}>{L('fallbackNo')}</button>
+          </div>
+        )}
         {todaysCheckin && (
-          <p className="log-line">आज की जाँच दर्ज है: <strong>{MOOD_LABELS[todaysCheckin.mood]}</strong> ({todaysCheckin.time})</p>
+          <p className="log-line">{L('checkinLogged')} <strong>{moodLabel(todaysCheckin.mood)}</strong> ({fmtTime(todaysCheckin.time)})</p>
         )}
       </section>
 
       {/* Family alerts */}
       <section className="card">
-        <h2>🚨 परिवार के लिए अलर्ट</h2>
-        <p className="hint">लाल निशान या छूटी हुई दवाई पर यहाँ अलर्ट बनता है। इसे शेयर करके परिवार को बताइए — इस ऐप में SMS नहीं है, अलर्ट शेयर से ही परिवार तक पहुँचता है।</p>
+        <h2>{L('alertsTitle')}</h2>
+        <p className="hint">{L('alertsHint')}</p>
         {alerts.length === 0 ? (
-          <p className="log-line">अभी कोई अलर्ट नहीं है।</p>
+          <p className="log-line">{L('alertsEmpty')}</p>
         ) : (
           <ul className="med-list">
             {alerts.slice(0, 5).map((a) => (
               <li key={a.id} className="pending">
-                <span><strong>{a.time}</strong> — {a.text}</span>
+                <span><strong>{fmtTime(a.time)}</strong> — {alertText(a)}</span>
                 <span className="med-actions">
-                  {a.status === 'pending' && <button className="small-btn" onClick={() => shareAlert(a)}>📤 परिवार को बताइए</button>}
-                  {a.status === 'shared' && <button className="small-btn" onClick={() => markAlertAcknowledged(a.id)}>✅ परिवार ने देख लिया</button>}
-                  {a.status === 'acknowledged' && <span className="status">✅ परिवार ने देखा{a.acknowledgedAt ? ` — ${formatTimeHindi(a.acknowledgedAt)}` : ''}</span>}
-                  {a.status === 'shared' && <span className="status">📤 भेजा गया</span>}
+                  {a.status === 'pending' && <button className="small-btn" onClick={() => shareAlert(a)}>{L('alertShareBtn')}</button>}
+                  {a.status === 'shared' && <button className="small-btn" onClick={() => markAlertAcknowledged(a.id)}>{L('alertMarkSeenBtn')}</button>}
+                  {a.status === 'acknowledged' && <span className="status">{L('alertSeenStatus')}{a.acknowledgedAt ? ` — ${fmtTime(a.acknowledgedAt)}` : ''}</span>}
+                  {a.status === 'shared' && <span className="status">{a.sharedVia === 'copy' ? L('alertCopiedStatus') : L('alertSentStatus')}</span>}
                 </span>
               </li>
             ))}
           </ul>
         )}
         {pendingAlerts.length > 0 && (
-          <p className="missed">{pendingAlerts.length} अलर्ट अभी परिवार को नहीं बताया गया है।</p>
+          <p className="missed">{pendingAlerts.length === 1 ? L('alertsPendingOne') : L('alertsPendingMany', { count: pendingAlerts.length })}</p>
         )}
       </section>
 
       {/* Add medicine */}
       <section className="card">
-        <h2>➕ नई दवाई जोड़िए</h2>
-        <p className="hint">बोलिए: “विटामिन की गोली रात 9 बजे जोड़ो” — समय न बोलें तो ऐप पूछेगा, अंदाज़ा नहीं लगाएगा</p>
-        <button className="mic-btn secondary" aria-label="नई दवाई जोड़ने के लिए बोलिए" onClick={() => listen('addmed', handleAddMedSpeech)} disabled={listening === 'addmed'}>
-          {micLabel('addmed', '🎤 बोलिए — दवाई जोड़िए')}
+        <h2>{L('addTitle')}</h2>
+        <p className="hint">{L('addHint')}</p>
+        <button className="mic-btn secondary" aria-label={L('addMicAria')} onClick={() => listen('addmed', handleAddMedSpeech)} disabled={listening === 'addmed'}>
+          {micLabel('addmed', L('addMic'))}
         </button>
         {pendingMed && (
           <div className="confirm">
-            <p>क्या <strong>{pendingMed.name}</strong>{pendingMed.time ? ` — ${formatTimeHindi(pendingMed.time)}` : ' — समय बताइए'} जोड़नी है?</p>
+            <p>{L('addConfirmBefore')}<strong>{pendingMed.name}</strong>{pendingMed.time ? ` — ${fmtTime(pendingMed.time)}` : L('addConfirmNoTime')}{L('addConfirmAfter')}</p>
             {pendingMed.time ? (
               <>
-                <button className="big-btn yes" onClick={confirmAddMed}>✅ हाँ, सही है</button>
-                <button className="big-btn no" onClick={() => { setPendingMed(null); say('ठीक है, दवाई नहीं जोड़ी गई।') }}>❌ नहीं, गलत है</button>
+                <button className="big-btn yes" onClick={confirmAddMed}>{L('yesCorrect')}</button>
+                <button className="big-btn no" onClick={() => { setPendingMed(null); say(L('addMedNo')) }}>{L('noWrong')}</button>
               </>
             ) : (
-              <button className="mic-btn secondary" aria-label="दवाई का समय बोलिए" onClick={() => listen('addmed', handleAddMedSpeech)} disabled={listening === 'addmed'}>
-                {micLabel('addmed', '🎤 बोलिए — समय बताइए')}
+              <button className="mic-btn secondary" aria-label={L('addTimeMicAria')} onClick={() => listen('addmed', handleAddMedSpeech)} disabled={listening === 'addmed'}>
+                {micLabel('addmed', L('addTimeMic'))}
               </button>
             )}
           </div>
         )}
         <div className="type-fallback">
-          <input type="text" value={newMedName} onChange={(e) => setNewMedName(e.target.value)} placeholder="दवाई का नाम" aria-label="दवाई का नाम" />
-          <input type="time" value={newMedTime} onChange={(e) => setNewMedTime(e.target.value)} aria-label="समय" />
-          <button className="big-btn" onClick={() => newMedName.trim() && addMed(newMedName.trim(), newMedTime)}>जोड़िए</button>
+          <input type="text" value={newMedName} onChange={(e) => setNewMedName(e.target.value)} placeholder={L('addNamePlaceholder')} aria-label={L('addNameAria')} />
+          <input type="time" value={newMedTime} onChange={(e) => setNewMedTime(e.target.value)} aria-label={L('addTimeAria')} required />
+          <button className="big-btn" disabled={!newMedName.trim() || !newMedTime} onClick={() => { if (newMedName.trim() && newMedTime) setPendingMed({ name: newMedName.trim(), time: newMedTime }) }}>{L('addBtn')}</button>
         </div>
       </section>
 
       {/* Dose log */}
       <section className="card">
-        <h2>📅 आज का हिसाब ({new Date().toLocaleDateString('hi-IN')})</h2>
-        <p className="log-line">✅ ली गई: {takenIds.size} / {meds.length}</p>
-        <p className="log-line">⏳ बची हुई: {remaining.length}</p>
-        {meds.map((m) => (
-          <p key={m.id} className="log-line">
-            {takenIds.has(m.id)
-              ? (`✅ ${m.name} — ${todayLog[m.id]} बजे ली`)
-              : (`⬜ ${m.name} — ${formatTimeHindi(m.time)}`)}
-          </p>
-        ))}
-        <button
-          className="small-btn danger"
-          onClick={() => { if (window.confirm('क्या आज का हिसाब मिटाना है?')) { const next = { ...log, [key]: {} }; if (saveJSON(KEYS.log, next)) { setLog(next); setLastLogged(null); say('आज का हिसाब मिटा दिया गया है।') } } }}
-        >
-          आज का हिसाब मिटाइए
+        <h2>{L('logTitle', { date: fmtDate(now) })}</h2>
+        <p className="log-line">{L('logTaken', { taken: takenIds.size, total: meds.length })}</p>
+        <p className="log-line">{L('logRemaining', { remaining: remaining.length })}</p>
+        {meds.map((m) => {
+          const taken = takenIds.has(m.id)
+          return (
+            <p key={m.id} className="log-line">
+              {taken
+                ? L('logTakenLine', { name: dispName(m), time: fmtTime(entryTime(todayLog[m.id])) })
+                : L('logPendingLine', { name: dispName(m), time: fmtTime(m.time) })}
+              {taken && (
+                <span className="med-actions">
+                  <button className="small-btn" onClick={() => shareDose(m)}>{L('shareBtn')}</button>
+                  <button className="small-btn" onClick={() => undoDose(m.id)}>{L('undoDoseBtn')}</button>
+                </span>
+              )}
+            </p>
+          )
+        })}
+        <button className="small-btn danger" onClick={() => setPendingClearLog(true)}>
+          {L('clearLogBtn')}
         </button>
+        {pendingClearLog && (
+          <div className="confirm">
+            <p>{L('clearLogConfirmAsk')}</p>
+            <button className="big-btn yes" onClick={clearTodayLog}>{L('fallbackYes')}</button>
+            <button className="big-btn no" onClick={() => setPendingClearLog(false)}>{L('fallbackNo')}</button>
+          </div>
+        )}
       </section>
 
       <footer className="footer">
-        <p>बोलसेहत — कोई खाता नहीं, कोई कुंजी नहीं। आपकी जानकारी सिर्फ़ आपके इसी ब्राउज़र में रहती है, कहीं नहीं भेजी जाती। आवाज़ पहचानने के लिए Chrome आपकी आवाज़ Google की सेवा को भेजता है — ऐप खुद कोई आवाज़ कहीं नहीं भेजता।</p>
-        <p>यह ऐप डॉक्टर की जगह नहीं लेता। गंभीर लक्षण पर तुरंत परिवार या डॉक्टर से संपर्क करें।</p>
-        <p><button className="small-btn danger" onClick={wipeAllData}>🗑 मेरी सारी जानकारी मिटाइए</button></p>
-        <p>आवाज़: {voiceStatus() === 'hindi' ? 'हिंदी आवाज़ तैयार है' : voiceStatus() === 'fallback' ? 'हिंदी आवाज़ नहीं मिली — ब्राउज़र की डिफ़ॉल्ट आवाज़ इस्तेमाल होगी' : 'आवाज़ जवाब (TTS) इस ब्राउज़र में नहीं है'}</p>
+        <p>{L('footerPrivacy')}</p>
+        <p>{L('footerMedical')}</p>
+        <p>{L('footerSharedDevice')}</p>
+        <p><button className="small-btn danger" onClick={() => setPendingWipe(true)}>{L('wipeBtn')}</button></p>
+        {pendingWipe && (
+          <div className="confirm">
+            <p>{L('wipeConfirmAsk')}</p>
+            <button className="big-btn yes" onClick={wipeAllData}>{L('fallbackYes')}</button>
+            <button className="big-btn no" onClick={() => setPendingWipe(false)}>{L('fallbackNo')}</button>
+          </div>
+        )}
+        <p>{L('voicePrefix')}{voiceNow === 'hindi' || voiceNow === 'english' ? L('voiceReady') : voiceNow === 'fallback' ? L('voiceFallback') : L('voiceNone')}</p>
       </footer>
     </div>
   )

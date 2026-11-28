@@ -4,7 +4,7 @@ body {
   margin: 0;
   background: #fff8e1;
   color: #1a1a1a;
-  font-family: "Noto Sans Devanagari", "Mangal", system-ui, sans-serif;
+  font-family: "Noto Sans Devanagari", "Nirmala UI", "Mangal", system-ui, sans-serif;
 }
 
 .app {
@@ -16,6 +16,24 @@ body {
 .header { text-align: center; margin-bottom: 12px; }
 .header h1 { font-size: 3rem; margin: 8px 0 4px; color: #b71c1c; }
 .tagline { font-size: 1.4rem; margin: 0; color: #333; }
+
+.header-actions { display: flex; gap: 10px; justify-content: center; margin-top: 12px; flex-wrap: wrap; }
+
+/* Language toggle + help: always visible in the header, big enough for
+   elderly users. The toggle names the TARGET language. */
+.lang-btn, .help-btn {
+  font-family: inherit;
+  font-size: 1.4rem;
+  font-weight: 700;
+  padding: 14px 22px;
+  min-height: 56px;
+  border-radius: 14px;
+  border: 3px solid #1565c0;
+  background: #fff;
+  color: #1565c0;
+  cursor: pointer;
+}
+.lang-btn { border-color: #b71c1c; color: #b71c1c; }
 
 .warning {
   background: #fff3cd;
@@ -119,6 +137,13 @@ button:focus-visible, input:focus-visible, a:focus-visible {
 }
 .big-btn.yes { background: #2e7d32; }
 .big-btn.no { background: #616161; }
+.big-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Evening check-in moods: three distinct colours. Good is green, okay is
+   a distinct blue (not grey, not disabled-looking), bad is red. */
+.mood-btn-accha { background: #2e7d32; }
+.mood-btn-theek { background: #1565c0; }
+.mood-btn-kharab { background: #b71c1c; }
 
 .small-btn {
   font-size: 1.25rem;
@@ -151,6 +176,13 @@ button:focus-visible, input:focus-visible, a:focus-visible {
 }
 .med-list li.taken { background: #e8f5e9; }
 .med-list li.pending { background: #fffde7; }
+
+/* Medicine rows stack: the main row (name/time + Taken button) and a
+   separate delete row below it — the destructive action is never
+   adjacent to the log action. */
+.med-list li.med-item { display: block; }
+.med-main { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.med-delete-row { margin-top: 12px; text-align: right; }
 .status { font-size: 1.25rem; color: #2e7d32; font-weight: 700; }
 .missed { font-size: 1.35rem; color: #b71c1c; font-weight: 700; }
 
