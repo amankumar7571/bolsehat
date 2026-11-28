@@ -38,6 +38,47 @@ body {
 .heard { font-size: 1.3rem; margin: 12px 0 0; opacity: 0.95; }
 .listening { font-size: 1.4rem; margin: 12px 0 0; animation: pulse 1s infinite alternate; }
 @keyframes pulse { from { opacity: 0.6; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .listening { animation: none; }
+  * { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
+}
+
+/* Visible keyboard focus — every interactive element. */
+button:focus-visible, input:focus-visible, a:focus-visible {
+  outline: 4px solid #ff8f00;
+  outline-offset: 3px;
+}
+
+.subhead { margin-top: 22px; }
+.row-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.undo-row { margin-top: 12px; }
+
+.onboarding { border-color: #2e7d32; background: #f1f8e9; }
+.steps { font-size: 1.4rem; line-height: 1.6; padding-left: 28px; }
+.steps li { margin-bottom: 10px; }
+.privacy-box {
+  background: #fff;
+  border: 2px solid #1565c0;
+  border-radius: 10px;
+  padding: 14px;
+  margin: 14px 0;
+  font-size: 1.3rem;
+}
+.privacy-box h3 { margin: 0 0 8px; font-size: 1.45rem; }
+.privacy-box ul { margin: 0; padding-left: 22px; line-height: 1.6; }
+
+.fallback { border-color: #e65100; background: #fff3e0; }
+.alert-card { border-color: #b71c1c; }
+.alert-item {
+  background: #fff;
+  border: 2px solid #b71c1c;
+  border-radius: 10px;
+  padding: 12px;
+  margin: 10px 0;
+  font-size: 1.35rem;
+}
+.alert-item.acknowledged { border-color: #2e7d32; background: #e8f5e9; }
+.alert-item.shared { border-color: #1565c0; }
 
 .card {
   background: #ffffff;
@@ -82,7 +123,8 @@ body {
 .small-btn {
   font-size: 1.25rem;
   font-weight: 700;
-  padding: 10px 16px;
+  padding: 12px 16px;
+  min-height: 48px;
   background: #1565c0;
   color: #fff;
 }
@@ -164,3 +206,36 @@ body {
 .log-line { font-size: 1.4rem; margin: 6px 0; }
 
 .footer { text-align: center; font-size: 1.15rem; color: #555; padding: 12px 0 24px; }
+
+/* --- v2 additions (10-judge rebuild) --- */
+
+/* Visible keyboard focus — elders/helpers tabbing through the app. */
+button:focus-visible, input:focus-visible {
+  outline: 4px solid #e65100;
+  outline-offset: 3px;
+}
+
+.stop-btn {
+  font-family: inherit;
+  font-size: 1.4rem;
+  font-weight: 700;
+  padding: 12px 20px;
+  border-radius: 12px;
+  border: none;
+  background: #fff;
+  color: #b71c1c;
+  cursor: pointer;
+  margin-top: 12px;
+}
+
+.med-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.med-actions .small-btn { font-size: 1.15rem; padding: 10px 14px; }
+
+.pending-summary { background: #fff8e1; border-color: #e6a800; }
+
+.onboard { border-color: #2e7d32; background: #f1f8e9; }
+
+/* Respect reduced-motion: the pulsing "listening" indicator must not pulse. */
+@media (prefers-reduced-motion: reduce) {
+  .listening { animation: none; }
+}
