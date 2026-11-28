@@ -36,6 +36,20 @@ jobs:
           echo "Checking asset: $ASSET"
           curl -f -o /dev/null "http://localhost:8080$ASSET"
           echo "Hashed JS asset served OK"
+      - name: Verify the JS bundle is served gzipped
+        run: |
+          ASSET=$(curl -fsS http://localhost:8080/ | grep -o '/assets/index-[^"]*\.js' | head -n 1)
+          if [ -z "$ASSET" ]; then
+            echo "No hashed JS asset found in served HTML"
+            exit 1
+          fi
+          ENCODING=$(curl -fsS -H "Accept-Encoding: gzip" -o /dev/null -D - "http://localhost:8080$ASSET" | grep -i "^Content-Encoding:" | tr -d '\r')
+          echo "Content-Encoding for $ASSET: $ENCODING"
+          echo "$ENCODING" | grep -qi "gzip" || { echo "JS asset is NOT gzipped"; exit 1; }
+          echo "JS asset is gzipped OK"
+      - name: Dependency audit (informational — must not fail the Docker gate)
+        continue-on-error: true
+        run: npm audit || true
       - name: Stop the app
         if: always()
         run: docker compose down
