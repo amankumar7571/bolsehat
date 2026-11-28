@@ -32,6 +32,20 @@ test('English symptom keywords, including multi-word phrases', () => {
   const mild = parseSymptomEn('I have a mild cough')
   assert.equal(mild.severity, 'mild')
   assert.equal(mild.redFlag, false)
+
+  // Cold vs Chills logic
+  assert.ok(parseSymptomEn('I have a cold').symptoms.some((s) => s.key === 'sardi'))
+  assert.ok(!parseSymptomEn('I feel cold').symptoms.some((s) => s.key === 'sardi'))
+  assert.ok(parseSymptomEn('I feel cold').symptoms.some((s) => s.key === 'thand'))
+  assert.ok(!parseSymptomEn('I am cold').symptoms.some((s) => s.key === 'sardi'))
+  assert.ok(parseSymptomEn('I am cold').symptoms.some((s) => s.key === 'thand'))
+  assert.ok(parseSymptomEn('I have a runny nose').symptoms.some((s) => s.key === 'sardi'))
+
+  // Hurts coverage
+  assert.ok(parseSymptomEn('my back hurts').symptoms.some((s) => s.key === 'kamar-dard'))
+  assert.ok(parseSymptomEn('my stomach hurts').symptoms.some((s) => s.key === 'pet-dard'))
+  assert.ok(parseSymptomEn('my knee hurts').symptoms.some((s) => s.key === 'ghutne-dard'))
+  assert.ok(parseSymptomEn('my leg hurts').symptoms.some((s) => s.key === 'ghutne-dard'))
 })
 
 test('English since: today / yesterday / N days / weeks / months, no kal', () => {
@@ -70,6 +84,16 @@ test('English times', () => {
   // A stray count is never read as the time.
   assert.equal(parseTimeEn('take 2 tablets at 8 pm'), '20:00')
   assert.equal(parseTimeEn('what time is it'), null)
+
+  // 12-hour-off fix cases
+  assert.equal(parseTimeEn("add bp tablet at 8 o'clock in the evening"), '20:00')
+  assert.equal(parseTimeEn("8 o'clock at night"), '20:00')
+  assert.equal(parseTimeEn('half past eight in the evening'), '20:30')
+  assert.equal(parseTimeEn("9 o'clock in the afternoon"), '21:00')
+  assert.equal(parseTimeEn("8 o'clock in the morning"), '08:00')
+  assert.equal(parseTimeEn('quarter to nine in the evening'), '20:45')
+  assert.equal(parseTimeEn("12 o'clock in the evening"), '12:00')
+  assert.equal(parseTimeEn("12 o'clock in the morning"), '00:00')
 })
 
 test('English medicine name extraction', () => {

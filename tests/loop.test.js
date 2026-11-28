@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { loopNext, LOOP_STATES, isLoopActive } from '../src/lib/loop.js'
+import { loopNext, LOOP_STATES } from '../src/lib/loop.js'
 
 // The auto-listen loop is a pure state machine: idle → listening →
 // speaking → waiting → (restart) → listening. These tests pin the
@@ -21,17 +21,8 @@ test('listening restarts after TTS ends', () => {
   assert.equal(again.action, 'restart-listen')
 })
 
-test('loop stops after the silence timeout', () => {
-  const next = loopNext(LOOP_STATES.LISTENING, { type: 'timeout' })
-  assert.equal(next.state, LOOP_STATES.IDLE)
-  assert.equal(next.action, 'show-tap-again')
-  assert.equal(isLoopActive(next.state), false)
-})
-
 test('does not restart while speaking', () => {
-  // ttsStart is not a restart trigger, and a ttsEnd from a state that
-  // never spoke (listening/idle) restarts nothing.
-  assert.equal(loopNext(LOOP_STATES.SPEAKING, { type: 'ttsStart' }).action, 'none')
+  // A ttsEnd from a state that never spoke (listening/idle) restarts nothing.
   assert.equal(loopNext(LOOP_STATES.LISTENING, { type: 'ttsEnd' }).action, 'none')
   assert.equal(loopNext(LOOP_STATES.IDLE, { type: 'ttsEnd' }).action, 'none')
 })
@@ -53,6 +44,7 @@ test('a soft error lets the loop resume after the retry is spoken', () => {
 })
 
 test('stops on user Stop from any state', () => {
+  // The 20-second silence timeout also sends {type:'stop'}.
   for (const state of Object.values(LOOP_STATES)) {
     const next = loopNext(state, { type: 'stop' })
     assert.equal(next.state, LOOP_STATES.IDLE)
@@ -64,4 +56,41 @@ test('start is idempotent while already listening', () => {
   const next = loopNext(LOOP_STATES.LISTENING, { type: 'start' })
   assert.equal(next.state, LOOP_STATES.LISTENING)
   assert.equal(next.action, 'none')
+})
+
+test('unknown event is a no-op', () => {
+  const next = loopNext(LOOP_STATES.LISTENING, { type: 'bogus' })
+  assert.equal(next.state, LOOP_STATES.LISTENING)
+  assert.equal(next.action, 'none')
+})
+
+import { resumeDecision, RESUME_MAX_ATTEMPTS } from '../src/lib/loop.js'
+
+const base = { mode: 'chat', voiceFails: 0, state: LOOP_STATES.WAITING, speaking: false, hasRecog: false, listening: false, attempts: 0 }
+
+test('resume decision: stale recognition blocks resume', () => {
+  assert.equal(resumeDecision({ ...base, hasRecog: true }), 'retry')
+})
+
+test('resume decision: retry is bounded', () => {
+  assert.equal(resumeDecision({ ...base, speaking: true, attempts: RESUME_MAX_ATTEMPTS - 1 }), 'retry')
+  assert.equal(resumeDecision({ ...base, speaking: true, attempts: RESUME_MAX_ATTEMPTS }), 'end-message')
+})
+
+test('resume decision: busy states return retry', () => {
+  assert.equal(resumeDecision({ ...base, speaking: true }), 'retry')
+  assert.equal(resumeDecision({ ...base, listening: true }), 'retry')
+})
+
+test('resume decision: all clear returns listen', () => {
+  assert.equal(resumeDecision(base), 'listen')
+})
+
+test('resume decision: null mode returns none', () => {
+  assert.equal(resumeDecision({ ...base, mode: null }), 'none')
+})
+
+test('resume decision: incorrect state or high fails returns end', () => {
+  assert.equal(resumeDecision({ ...base, state: LOOP_STATES.LISTENING }), 'end')
+  assert.equal(resumeDecision({ ...base, voiceFails: 2 }), 'end')
 })

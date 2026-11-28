@@ -7,7 +7,9 @@ import {
   normalizeLog,
   normalizeLogEntry,
   isValidLog,
+  isValidMed,
   isValidSymptom,
+  isValidAlerts,
   isValidReminded,
   pruneLog,
   pruneCheckins,
@@ -111,4 +113,28 @@ test('isValidSymptom accepts a recorded date', () => {
     isValidSymptom({ symptoms: [], severity: '', since: '', redFlag: false, date: '2026-11-28' }),
     true,
   )
+})
+
+test('stored strings have length caps', () => {
+  assert.equal(isValidMed({ id: 'a', name: 'x'.repeat(100), time: '08:00' }), true)
+  assert.equal(isValidMed({ id: 'a', name: 'x'.repeat(101), time: '08:00' }), false)
+  assert.equal(isValidMed({ id: 'a', name: 'x'.repeat(1e6), time: '08:00' }), false)
+  const sanitized = sanitizeMeds([
+    { id: 'a', name: 'Valid', time: '08:00' },
+    { id: 'b', name: 'x'.repeat(1e6), time: '09:00' },
+  ])
+  assert.equal(sanitized.length, 1)
+  assert.equal(sanitized[0].id, 'a')
+
+  assert.equal(isValidSymptom({ symptoms: [], severity: 'x'.repeat(100), since: '', redFlag: false }), true)
+  assert.equal(isValidSymptom({ symptoms: [], severity: 'x'.repeat(101), since: '', redFlag: false }), false)
+  assert.equal(isValidSymptom({ symptoms: [], severity: 'x'.repeat(100000), since: '', redFlag: false }), false)
+  assert.equal(isValidSymptom({
+    symptoms: [{ key: 'x', label: 'x'.repeat(101) }],
+    severity: '', since: '', redFlag: false
+  }), false)
+
+  assert.equal(isValidAlerts([{ id: '1', kind: 'x', text: 'x'.repeat(500), time: '08:00', status: 'pending' }]), true)
+  assert.equal(isValidAlerts([{ id: '1', kind: 'x', text: 'x'.repeat(501), time: '08:00', status: 'pending' }]), false)
+  assert.equal(isValidAlerts([{ id: '1', kind: 'x', text: 'x'.repeat(500000), time: '08:00', status: 'pending' }]), false)
 })

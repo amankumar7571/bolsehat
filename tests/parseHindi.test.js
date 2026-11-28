@@ -47,17 +47,39 @@ test('symptom: since parsing with weeks, months and kal ambiguity', () => {
   assert.equal(kal.since, '')
 })
 
-test('symptom: new entries are recognised', () => {
+test('symptom: new entries and compound words are recognised', () => {
   assert.ok(parseSymptom('घुटने में दर्द है').symptoms.some((s) => s.key === 'ghutne-dard'))
   assert.ok(parseSymptom('मेरी नींद नहीं आ रही').symptoms.some((s) => s.key === 'neend'))
   assert.ok(parseSymptom('मेरा बीपी बढ़ गया है').symptoms.some((s) => s.key === 'bp-sugar'))
+  // Compound words
+  assert.ok(parseSymptom('मुझे सरदर्द है').symptoms.some((s) => s.key === 'sir-dard'))
+  assert.ok(parseSymptom('सिरदर्द हो रहा है').symptoms.some((s) => s.key === 'sir-dard'))
+  assert.ok(parseSymptom('पेटदर्द है').symptoms.some((s) => s.key === 'pet-dard'))
+  assert.ok(parseSymptom('कमरदर्द है').symptoms.some((s) => s.key === 'kamar-dard'))
+  const chest = parseSymptom('सीनेदर्द है')
+  assert.ok(chest.symptoms.some((s) => s.key === 'seene-dard'))
+  assert.equal(chest.redFlag, true, 'सीनेदर्द must be a red flag')
+  // Specific pain suppresses generic "दर्द"
+  const specific = parseSymptom('मुझे सरदर्द है')
+  assert.equal(specific.symptoms.length, 1)
+  assert.equal(specific.symptoms[0].key, 'sir-dard')
 })
 
-test('yes/no parsing (voice commands, incl. Roman)', () => {
+test('symptom: severity handles nukta hole', () => {
+  assert.equal(parseSymptom('थोड़ा ज्यादा बुखार है').severity, 'मध्यम')
+  assert.equal(parseSymptom('थोड़ा ज़्यादा बुखार है').severity, 'मध्यम')
+  assert.equal(parseSymptom('हल्का बुखार है').severity, 'हल्का')
+})
+
+test('yes/no parsing (voice commands, incl. polite fillers)', () => {
   assert.equal(parseYesNo('हाँ, सही है'), 'yes')
   assert.equal(parseYesNo('haan'), 'yes')
   assert.equal(parseYesNo('नहीं, गलत है'), 'no')
   assert.equal(parseYesNo('nahi'), 'no')
+  // Polite fillers must not guess "yes"
+  assert.equal(parseYesNo('अच्छा, विटामिन की गोली ली है'), null)
+  assert.equal(parseYesNo('ठीक है, ले ली'), null)
+  assert.equal(parseYesNo('theek hai, le li'), null)
   assert.equal(parseYesNo('मुझे बुखार है'), null)
 })
 
