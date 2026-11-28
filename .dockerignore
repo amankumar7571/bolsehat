@@ -6,6 +6,7 @@ README.md
 USER-GUIDE.md
 .github
 deck-source.html
+DEMO-VIDEO-SCRIPT.md
 tests/
 .oxlintrc.json
 .env*
