@@ -1,6 +1,9 @@
 // ---------- Storage helpers (localStorage, validated, failure-surfaced) ----------
 // All BolSehat data lives on this device only, in localStorage. Nothing is
-// sent anywhere except when the user explicitly taps Share/Copy.
+// sent anywhere except when the user explicitly taps Share/Copy — except
+// voice audio, which goes to Google's speech service in Chrome whenever
+// you speak (the mic only hears through that online service; see the
+// onboarding privacy box).
 
 export const KEYS = {
   meds: 'bolsehat_meds',
@@ -12,6 +15,34 @@ export const KEYS = {
   notif: 'bolsehat_notif',
   reminded: 'bolsehat_reminded',
   lang: 'bolsehat_lang',
+}
+
+/**
+ * Privacy-text version the user consented to on onboarding. Bump when
+ * the onboarding privacy wording changes, so a stored consent can never
+ * be mistaken for agreement to a newer text.
+ */
+export const CONSENT_VERSION = 1
+
+/**
+ * The onboarding consent record: { v, at } — the privacy-text version
+ * and the ISO timestamp of the tap. A bare boolean was un-auditable:
+ * no record of WHEN consent was given or to WHICH wording. Legacy
+ * `true` (pre-record) migrates to { v: CONSENT_VERSION, at: null }
+ * (version current, time unknown); `false`/anything else → null.
+ */
+export function isValidConsent(v) {
+  return (
+    v && typeof v === 'object' && !Array.isArray(v) &&
+    v.v === CONSENT_VERSION &&
+    (v.at === null || isISODateString(v.at))
+  )
+}
+
+export function normalizeConsent(v) {
+  if (v === true) return { v: CONSENT_VERSION, at: null }
+  if (isValidConsent(v)) return { v: v.v, at: v.at }
+  return null
 }
 
 export const SEED_MEDS = [
@@ -175,14 +206,62 @@ export function isValidSymptom(v) {
   )
 }
 
-export function isValidCheckins(v) {
-  if (!v || typeof v !== 'object' || Array.isArray(v)) return false
-  return Object.entries(v).every(
-    ([date, c]) =>
-      DATE_RE.test(date) && c && typeof c === 'object' &&
-      ['accha', 'theek', 'kharab'].includes(c.mood) &&
-      typeof c.time === 'string',
-  )
+/**
+ * Field-by-field salvage of a stored symptom summary (fix pass 11b):
+ * one bad field must not discard the whole object (the old
+ * loadJSON + isValidSymptom path did). Bad symptom entries are
+ * dropped, bad scalar fields are repaired (over-long text truncated,
+ * a non-boolean redFlag becomes false), a bad date is dropped — an
+ * undated summary is kept forever (see pruneSymptom), never guessed
+ * away. Returns { symptom, dropped }: dropped is true only when a
+ * symptom entry was actually dropped or nothing was salvageable;
+ * field repairs are benign migrations, not damage. A stored null is
+ * the valid "no symptom" state (dropped: false).
+ */
+export function salvageSymptom(v) {
+  if (v === null) return { symptom: null, dropped: false }
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return { symptom: null, dropped: true }
+  if (!Array.isArray(v.symptoms)) return { symptom: null, dropped: true }
+  const symptoms = []
+  let dropped = false
+  for (const s of v.symptoms) {
+    if (s && typeof s === 'object' && typeof s.key === 'string' && s.key.length > 0 && s.key.length <= MAX_SYMPTOM_FIELD_LENGTH) {
+      const entry = { key: s.key }
+      if (typeof s.label === 'string' && s.label.length <= MAX_SYMPTOM_FIELD_LENGTH) entry.label = s.label
+      symptoms.push(entry)
+    } else {
+      dropped = true
+    }
+  }
+  if (symptoms.length === 0) return { symptom: null, dropped: true }
+  const symptom = {
+    symptoms,
+    severity: typeof v.severity === 'string' ? v.severity.slice(0, MAX_SYMPTOM_FIELD_LENGTH) : '',
+    since: typeof v.since === 'string' ? v.since.slice(0, MAX_SYMPTOM_FIELD_LENGTH) : '',
+    redFlag: v.redFlag === true,
+  }
+  if (typeof v.date === 'string' && DATE_RE.test(v.date)) symptom.date = v.date
+  return { symptom, dropped }
+}
+
+/**
+ * Load the confirmed symptom summary with field-by-field salvage.
+ * The damage banner shows only when a symptom entry was actually
+ * dropped or nothing was salvageable; a key that was simply absent
+ * is not corrupt.
+ */
+export function loadSymptom() {
+  try {
+    const raw = localStorage.getItem(KEYS.symptom)
+    if (raw === null) return null
+    const parsed = JSON.parse(raw)
+    const { symptom, dropped } = salvageSymptom(parsed)
+    if (dropped) corruptKeys.add(KEYS.symptom)
+    return symptom
+  } catch {
+    corruptKeys.add(KEYS.symptom)
+    return null
+  }
 }
 
 /**
@@ -295,13 +374,41 @@ export function loadJSON(key, fallback, validator) {
 }
 
 /**
+ * How many entries a stored blob holds, for the corruption check in
+ * loadSalvaged: arrays count their items; objects count their
+ * entries (a dose-log day counts its medicine entries, a check-in
+ * object counts as one entry). A repair that keeps every entry
+ * (e.g. sanitizeAlerts resetting a legacy timestamp) changes the
+ * JSON text but drops nothing — that is a benign migration, not
+ * damage, and must not show the ⚠ banner.
+ */
+function countEntries(v) {
+  if (Array.isArray(v)) return v.length
+  if (v && typeof v === 'object') {
+    let n = 0
+    for (const val of Object.values(v)) {
+      if (val && typeof val === 'object' && !Array.isArray(val) && !('mood' in val)) {
+        n += Object.keys(val).length
+      } else {
+        n += 1
+      }
+    }
+    return n
+  }
+  return 0
+}
+
+/**
  * Load + SALVAGE per entry: the stored JSON parses, but some entries
  * are bad — drop only the bad ones (via `normalizeFn`) and keep the
  * rest, instead of the old all-or-nothing fallback that discarded a
  * whole dose log / check-in history / alert list for one bad entry.
  * Marks the key corrupt (so the banner shows and the persist guard
- * holds) when anything was dropped or the JSON was unparseable; a key
- * that was simply absent is not corrupt.
+ * holds) only when an entry was actually dropped, the stored value
+ * was not a container at all, or the JSON was unparseable; a key
+ * that was simply absent is not corrupt. The old JSON.stringify
+ * comparison flagged benign repairs (legacy fields sanitized in
+ * place) as damage.
  */
 export function loadSalvaged(key, fallback, normalizeFn) {
   try {
@@ -313,7 +420,8 @@ export function loadSalvaged(key, fallback, normalizeFn) {
       corruptKeys.add(key)
       return fallback
     }
-    if (JSON.stringify(clean) !== JSON.stringify(parsed)) corruptKeys.add(key)
+    const parsedIsContainer = Array.isArray(parsed) || (parsed && typeof parsed === 'object')
+    if (!parsedIsContainer || countEntries(clean) < countEntries(parsed)) corruptKeys.add(key)
     return clean
   } catch {
     corruptKeys.add(key)
