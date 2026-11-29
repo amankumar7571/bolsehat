@@ -58,7 +58,7 @@ import {
   corruptKeys,
 } from './lib/storage.js'
 import { SR, srSupported, speak, warmVoices, voiceStatus, isSpeaking } from './lib/speech.js'
-import { loopNext, LOOP_STATES, resumeDecision } from './lib/loop.js'
+import { loopNext, LOOP_STATES, resumeDecision, turnFailsAfter } from './lib/loop.js'
 import { notifSupported, requestNotificationPermission, fireNotification } from './lib/notifications.js'
 import { weeklyAckSummary, weeklyVoiceShare, firstWeekVoiceShare, capAlerts } from './lib/alerts.js'
 import { pendingQuestionText } from './lib/pendingQuestion.js'
@@ -66,6 +66,7 @@ import { resolveCheckin } from './lib/checkin.js'
 import { pickBestAlternative } from './lib/alternatives.js'
 import { parseWithFallback } from './lib/parseShared.js'
 import { answerGeneralQuestion } from './lib/questions.js'
+import { decideRetryKind, GRACE_MS } from './lib/retry.js'
 
 /**
  * The 20-second listening countdown, isolated in its own component so
@@ -136,6 +137,14 @@ export default function App() {
   const recogRef = useRef(null)
   const listenTimerRef = useRef(null)
   const resumeTimerRef = useRef(null)
+  // Quiet-grace timer for one listen session (fix pass 8): the turn is
+  // only accepted after GRACE_MS with no new speech, so a mid-sentence
+  // pause does not end the turn. Cleared with the listen session.
+  const graceTimerRef = useRef(null)
+  // One-retry budget for the current turn (fix pass 8): a turn that
+  // does not parse gets exactly one extra listen (continuation or
+  // cross-language), never two. Reset by every fresh (non-retry) listen.
+  const turnRetryRef = useRef(false)
   const resumeAttemptsRef = useRef(0)
   const copyTimerRef = useRef(null)
   const sessionIdRef = useRef(0)
@@ -144,10 +153,11 @@ export default function App() {
   const listeningRef = useRef(false)
   const voiceFailsRef = useRef(0)
   // Consecutive unparseable time answers inside ONE add-medicine flow
-  // (fix pass 7): the global voiceFails counter resets on every
-  // successful listen, so it can never count these — without this ref
-  // the app re-asked the identical "what time?" question forever. At
-  // 2 the flow escalates to a suggested time + confirm instead.
+  // (fix pass 7): the flow escalates to a suggested time + confirm on
+  // the 2nd miss instead of re-asking forever. Counted per flow AND on
+  // the global voiceFails; the escalation resets the global streak
+  // (fix pass 8b) because it asks a new question whose confirm turn
+  // must work by voice.
   const addMedTimeFailsRef = useRef(0)
   // --- Latest-state refs for the auto-listen loop (F1) ---
   // Resumed listens are driven by closures registered at mic-tap time
@@ -192,13 +202,31 @@ export default function App() {
   // tolerance (parseSymptom already accepts "fever"/"BP"); yes/no and
   // mood fall back to the other language so a stray "haan"/"yes" still
   // answers a confirmation instead of stalling it.
-  const parseSymptomFor = (text) => (lang === 'en' ? parseSymptomEn(text) : parseSymptom(text))
+  // Symptoms and medicine names fall back too (fix pass 8): a Hindi
+  // symptom spoken in English mode — or a Hindi name after a
+  // cross-language re-listen — must parse, or the retry is wasted.
+  // The fallback only runs when the active parser found nothing, so
+  // already-parsing inputs are untouched.
+  const parseSymptomFor = (text) => {
+    const primary = lang === 'en' ? parseSymptomEn(text) : parseSymptom(text)
+    if (primary && primary.symptoms && primary.symptoms.length > 0) return primary
+    return lang === 'en' ? parseSymptom(text) : parseSymptomEn(text)
+  }
   const parseYesNoFor = (text) => parseWithFallback(text, lang, parseYesNo, parseYesNoEn)
   // Time, too: an English answer in Hindi mode ("8 morning") must
   // parse, and vice versa — the other language's parser is the
   // fallback when the active one returns null.
   const parseTimeFor = (text) => parseWithFallback(text, lang, parseTimeFromSpeech, parseTimeEn)
-  const extractMedNameFor = (text) => (lang === 'en' ? extractMedNameEn(text) : extractMedName(text))
+  // The name extractor follows the SCRIPT of the text, not the UI
+  // language: a Devanagari name in English mode goes to the Hindi
+  // extractor (the English one would keep "सुबह"/"बजे" in the name).
+  const extractMedNameFor = (text) => {
+    const hasDeva = /[\u0900-\u097F]/.test(text || '')
+    const hiFirst = hasDeva || lang !== 'en'
+    const primary = hiFirst ? extractMedName(text) : extractMedNameEn(text)
+    if (primary && primary.trim()) return primary
+    return hiFirst ? extractMedNameEn(text) : extractMedName(text)
+  }
 
   // Find a medicine by spoken name in EITHER language's display name, so
   // "BP tablet" works in Hindi mode and "बीपी की गोली" in English mode.
@@ -304,6 +332,7 @@ export default function App() {
     return () => {
       if (typeof cleanup === 'function') cleanup()
       if (recogRef.current) { try { recogRef.current.abort() } catch { /* ignore */ } }
+      if (graceTimerRef.current) clearTimeout(graceTimerRef.current)
       if (listenTimerRef.current) clearTimeout(listenTimerRef.current)
       if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current)
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
@@ -453,8 +482,9 @@ export default function App() {
   // about to restart, and the live mic would hear the app's own spoken
   // question ("…ले ली?") as the user's answer.
   function speakThenListen(mode) {
-    setVoiceFails(0)
+    resetVoiceFails()
     clearResumeTimer()
+    if (graceTimerRef.current) { clearTimeout(graceTimerRef.current); graceTimerRef.current = null }
     if (listenTimerRef.current) { clearTimeout(listenTimerRef.current); listenTimerRef.current = null }
     if (recogRef.current) { try { recogRef.current.abort() } catch { /* ignore */ } }
     recogRef.current = null
@@ -465,7 +495,7 @@ export default function App() {
     loopEvent({ type: 'speak' })
   }
 
-  function say(text, langOverride) {
+  function say(text, langOverride, opts = {}) {
     // No override: speak in the CURRENT language, not the tap-time
     // render's (F1) — say() is often invoked from a stale resume-chain
     // closure after a mid-loop language toggle.
@@ -476,9 +506,27 @@ export default function App() {
     resumeAttemptsRef.current = 0
     setMessage(text)
     speak(text, activeLang, () => {
+      // A terminal answer (opts.endLoop): the conversation is done —
+      // end the loop instead of resuming the mic. The user taps the
+      // mic for more. Never fires for a superseded utterance: speak()'s
+      // epoch guard suppresses stale onEnds.
+      if (opts.endLoop) {
+        loopEvent({ type: 'stop' })
+        loopModeRef.current = null
+        setLoopLive(false)
+        return
+      }
       const action = loopEvent({ type: 'ttsEnd' })
       if (action === 'restart-listen') scheduleResume()
     })
+  }
+
+  // Speak a closing line and then end the auto-listen loop (fix pass 8b):
+  // dose logged, symptom saved, check-in recorded, medicine added, and
+  // the other terminal answers. Mid-flow questions never use this —
+  // they need the mic live for the answer.
+  function sayAndEnd(text, langOverride) {
+    say(text, langOverride, { endLoop: true })
   }
 
   function createAlert(kind, text, i18n) {
@@ -575,6 +623,7 @@ export default function App() {
 
   function stopListening(silent) {
     clearResumeTimer()
+    if (graceTimerRef.current) { clearTimeout(graceTimerRef.current); graceTimerRef.current = null }
     if (listenTimerRef.current) { clearTimeout(listenTimerRef.current); listenTimerRef.current = null }
     if (recogRef.current) { try { recogRef.current.abort() } catch { /* ignore */ } }
     recogRef.current = null
@@ -589,14 +638,34 @@ export default function App() {
 
   // One consecutive-failure counter: +1 on a failed listen (no speech,
   // recognition error, timeout, or speech that matched nothing for the
-  // current flow); reset on any successful listen (onresult) or when the
-  // user taps a fallback button. At 2, the big-button fallback appears
-  // and the auto-listen loop stops.
+  // current flow); reset only on a turn the flow actually handled (see
+  // turnFailsAfter in loop.js) or when the user taps a fallback button.
+  // At 2, the big-button fallback appears and the auto-listen loop stops.
+  // The ref is bumped synchronously with the state (the useEffect sync
+  // below only covers re-renders): finalize() compares the ref before
+  // and after the handler runs, so a failure the handler registered
+  // itself (a yes/no re-ask) must be visible immediately.
   function registerVoiceFail() {
+    voiceFailsRef.current += 1
     setVoiceFails((prev) => prev + 1)
   }
 
-  function listen(mode, onResult) {
+  // Reset the counter (state + ref together) after a clean handled turn.
+  function resetVoiceFails() {
+    voiceFailsRef.current = 0
+    setVoiceFails(0)
+  }
+
+  // Apply the turn's fail accounting after a handled turn (see
+  // turnFailsAfter): a clean handled turn resets to 0; a handled turn
+  // that registered a failure keeps it. State + ref together.
+  function applyTurnFails(handled, failsBefore) {
+    const next = turnFailsAfter({ handled, failsBefore, failsAfter: voiceFailsRef.current })
+    voiceFailsRef.current = next
+    setVoiceFails(next)
+  }
+
+  function listen(mode, onResult, opts = {}) {
     if (!srSupported) {
       loopEvent({ type: 'stop' })
       loopModeRef.current = null
@@ -605,18 +674,31 @@ export default function App() {
       return
     }
     clearResumeTimer()
+    if (graceTimerRef.current) { clearTimeout(graceTimerRef.current); graceTimerRef.current = null }
     if (recogRef.current) { try { recogRef.current.abort() } catch { /* ignore */ } }
     if (listenTimerRef.current) clearTimeout(listenTimerRef.current)
     const recog = new SR()
     // Recognition language comes from the CURRENT language, not the
     // tap-time render's (F1): after a mid-loop toggle the resumed
-    // listen must hear the NEW language, not the old one.
-    recog.lang = langRef.current === 'en' ? 'en-IN' : 'hi-IN'
-    recog.interimResults = false
+    // listen must hear the NEW language, not the old one. A retry may
+    // force the OTHER language instead (fix pass 8, cross-language
+    // retry) — the UI language never changes with it.
+    const recogLang = opts.retryLang || langRef.current
+    recog.lang = recogLang === 'en' ? 'en-IN' : 'hi-IN'
+    // Continuous + interim results with a quiet-grace (fix pass 8):
+    // Chrome finalizes on the first pause, so a slow speaker pausing
+    // mid-sentence used to get a "sorry" for a half sentence. Now the
+    // session stays alive across pauses and the turn is only accepted
+    // after GRACE_MS with no new speech.
+    recog.continuous = true
+    recog.interimResults = true
     recog.maxAlternatives = 3
     const sessionId = ++sessionIdRef.current
     resumeAttemptsRef.current = 0
     recogRef.current = recog
+    // A fresh (non-retry) listen starts a new turn: the one-retry
+    // budget resets. A retry listen keeps the spent budget.
+    if (!opts.isRetry) turnRetryRef.current = false
     // Every mode joins the loop, including 'remaining': after a
     // what's-left answer the app listens again, as the deck promises.
     // (It was one-shot before, so the mic went dead after the answer.)
@@ -626,50 +708,54 @@ export default function App() {
     setListening(mode)
     listeningRef.current = true
     setHeard('')
-    // No stuck listen: stop after 20 seconds with guidance, and end the loop.
-    listenTimerRef.current = setTimeout(() => {
-      if (recogRef.current === recog && sessionIdRef.current === sessionId) {
-        stopListening(true)
-        registerVoiceFail()
-        say(Ls('tapMicAgain'))
-      }
-    }, 20000)
-    recog.onresult = (e) => {
+    // Per-session accumulation for the quiet-grace: final segments in
+    // order, the in-progress interim tail, and a high-water mark so a
+    // final segment is never scored twice. The session settles exactly
+    // once, in finalize().
+    const finalParts = []
+    let latestInterim = ''
+    let processedFinals = 0
+    let settled = false
+    const clearGrace = () => { if (graceTimerRef.current) { clearTimeout(graceTimerRef.current); graceTimerRef.current = null } }
+    const armGrace = () => {
+      clearGrace()
+      graceTimerRef.current = setTimeout(finalize, GRACE_MS)
+    }
+    // Accept the turn: join the final segments and the interim tail
+    // (plus the first half, for a continuation retry) and run the same
+    // final processing the old onresult did. A turn the flow cannot
+    // parse gets exactly ONE extra listen — a continuation in the same
+    // language, or a re-listen in the other language — and only then
+    // the sorry plus the fallback buttons.
+    const finalize = () => {
+      if (settled) return
       if (sessionIdRef.current !== sessionId) return
+      const combined = [...finalParts, latestInterim].join(' ').replace(/\s+/g, ' ').trim()
+      const full = opts.accumulateWith ? `${opts.accumulateWith} ${combined}`.trim() : combined
+      // Nothing heard yet: stay listening (the 20 s timer ends the
+      // session); a later result re-arms the grace.
+      if (!full) return
+      settled = true
+      clearGrace()
       if (listenTimerRef.current) { clearTimeout(listenTimerRef.current); listenTimerRef.current = null }
-      if (recogRef.current === recog) recogRef.current = null
-      // Try the recognition alternatives in order (maxAlternatives 3):
-      // the top hypothesis is often a mishearing, and a lower one may
-      // be the medicine / symptom / yes-no the user actually said.
-      const alternatives = []
-      const firstResult = e.results && e.results[0]
-      if (firstResult) {
-        for (let i = 0; i < firstResult.length; i++) {
-          if (firstResult[i] && typeof firstResult[i].transcript === 'string') alternatives.push(firstResult[i].transcript)
-        }
-      }
-      // The listen session outlives its render: the alternatives context
-      // comes from the latest-state ref (F1), falling back to this
-      // render's values if the ref is somehow unset. A stale context
-      // would score a turn-2 "हाँ" as if no confirmation were pending
-      // and prefer a worse hypothesis.
-      const c = convRef.current || { meds, pendingDose, pendingTapDose, pendingSymptom, awaitingAnswer, pendingCheckin }
-      const best = pickBestAlternative(alternatives, mode, langRef.current, {
-        meds: c.meds.map((m) => ({ ...m, name: medDisplayName(m, langRef.current) })),
-        pendingConfirm: Boolean(c.pendingDose || c.pendingTapDose || c.pendingSymptom),
-        pendingSymptom: Boolean(c.pendingSymptom),
-        awaitingAnswer: c.awaitingAnswer,
-        pendingCheckin: c.pendingCheckin || null,
-      })
-      setHeard(best)
+      // End the continuous session: the abort fires 'aborted'
+      // (ignored) and onend (ignored — settled, and the loop is no
+      // longer LISTENING by then).
+      if (recogRef.current === recog) { try { recog.abort() } catch { /* ignore */ } recogRef.current = null }
       setListening(null)
       listeningRef.current = false
-      setVoiceFails(0)
+      setHeard(full)
+      // Fail accounting (fix pass 8b): the counter resets ONLY on a
+      // turn the flow actually handled. Resetting on any bare result
+      // let background noise keep the counter at 0 forever, so the
+      // loop never ended. Snapshot before handling; a handler that
+      // registered its own failure (yes/no re-ask) keeps it.
+      const failsBefore = voiceFailsRef.current
       loopEvent({ type: 'heard' })
       // Spoken "रुकिए" / "stop" is a stop command in every flow (the
       // deck promises it): stop the loop instead of treating it as a
       // no-match (+1 toward the fallback).
-      if (isStopCommand(best)) {
+      if (isStopCommand(full)) {
         stopListening(false)
         return
       }
@@ -678,11 +764,86 @@ export default function App() {
       // matcher defers to flow inputs, so dose logs, what's-left and
       // symptoms still reach their own handlers. After the answer,
       // the normal TTS-end resume re-listens in the same mode.
-      if (handleGeneralQuestion(best)) return
-      onResult(best)
+      if (handleGeneralQuestion(full)) { applyTurnFails(true, failsBefore); return }
+      const handled = onResult(full)
+      // A handled turn settles the fail accounting first, then returns
+      // without retrying.
+      if (handled !== false) applyTurnFails(true, failsBefore)
+      if (handled !== false) return
+      // Not understood — one retry per turn, then the sorry.
+      if (turnRetryRef.current) {
+        registerVoiceFail()
+        say(Ls(notUnderstoodKeyFor(mode)))
+        return
+      }
+      turnRetryRef.current = true
+      if (decideRetryKind(full, langRef.current) === 'cross') {
+        const other = langRef.current === 'en' ? 'hi' : 'en'
+        listen(mode, handlerForMode(mode), { isRetry: true, retryLang: other })
+        return
+      }
+      // Continuation: speak the prompt (not via say(), whose TTS-end
+      // would schedule the generic resume), then listen again with
+      // the first half carried over, so the two halves parse as one
+      // turn. A Stop tapped during the prompt bumps the session id,
+      // so a stale prompt never restarts the mic after an explicit stop.
+      setMessage(Ls('continuePrompt'))
+      const promptSession = sessionIdRef.current
+      speak(Ls('continuePrompt'), langRef.current, () => {
+        if (sessionIdRef.current !== promptSession) return
+        if (loopModeRef.current !== mode) return
+        listen(mode, handlerForMode(mode), { isRetry: true, accumulateWith: full })
+      })
+    }
+    // No stuck listen: stop after 20 seconds with guidance, and end the loop.
+    listenTimerRef.current = setTimeout(() => {
+      if (recogRef.current === recog && sessionIdRef.current === sessionId) {
+        clearGrace()
+        stopListening(true)
+        registerVoiceFail()
+        say(Ls('tapMicAgain'))
+      }
+    }, 20000)
+    recog.onresult = (e) => {
+      if (sessionIdRef.current !== sessionId || settled) return
+      // Try the recognition alternatives in order (maxAlternatives 3):
+      // the top hypothesis is often a mishearing, and a lower one may
+      // be the medicine / symptom / yes-no the user actually said.
+      // The listen session outlives its render: the alternatives context
+      // comes from the latest-state ref (F1), falling back to this
+      // render's values if the ref is somehow unset. A stale context
+      // would score a turn-2 "हाँ" as if no confirmation were pending
+      // and prefer a worse hypothesis. Scoring uses the RECOGNITION
+      // language (recogLang): a cross-language retry transcript is
+      // scored in its own language, not the UI language.
+      const c = convRef.current || { meds, pendingDose, pendingTapDose, pendingSymptom, awaitingAnswer, pendingCheckin }
+      const ctx = {
+        meds: c.meds.map((m) => ({ ...m, name: medDisplayName(m, recogLang) })),
+        pendingConfirm: Boolean(c.pendingDose || c.pendingTapDose || c.pendingSymptom),
+        pendingSymptom: Boolean(c.pendingSymptom),
+        awaitingAnswer: c.awaitingAnswer,
+        pendingCheckin: c.pendingCheckin || null,
+      }
+      for (let i = processedFinals; i < e.results.length; i++) {
+        const res = e.results[i]
+        if (!res || !res.isFinal) break
+        const alternatives = []
+        for (let j = 0; j < res.length; j++) {
+          if (res[j] && typeof res[j].transcript === 'string') alternatives.push(res[j].transcript)
+        }
+        const pick = pickBestAlternative(alternatives, mode, recogLang, ctx)
+        if (pick) finalParts.push(pick)
+        processedFinals = i + 1
+      }
+      const tail = e.results[processedFinals]
+      latestInterim = tail && !tail.isFinal && tail[0] && typeof tail[0].transcript === 'string' ? tail[0].transcript : ''
+      // Every result — interim or final — resets the quiet-grace: the
+      // turn is only accepted after GRACE_MS with no new speech.
+      armGrace()
     }
     recog.onerror = (event) => {
-      if (sessionIdRef.current !== sessionId) return
+      if (sessionIdRef.current !== sessionId || settled) return
+      clearGrace()
       if (recogRef.current === recog) recogRef.current = null
       if (listenTimerRef.current) { clearTimeout(listenTimerRef.current); listenTimerRef.current = null }
       setListening(null)
@@ -719,7 +880,10 @@ export default function App() {
     }
     recog.onend = () => {
       // Session-identity guard: only the current session may clear state.
-      if (sessionIdRef.current !== sessionId) return
+      // A settled session (finalize already ran and aborted it) is done:
+      // its onend must not speak a retry for a turn already answered.
+      if (sessionIdRef.current !== sessionId || settled) return
+      clearGrace()
       if (recogRef.current === recog) recogRef.current = null
       if (listenTimerRef.current) { clearTimeout(listenTimerRef.current); listenTimerRef.current = null }
       setListening(null)
@@ -805,7 +969,7 @@ export default function App() {
     const dayKey = todayKey(new Date())
     const next = { ...log, [dayKey]: { ...(log[dayKey] || {}), [med.id]: entry } }
     if (!saveKey(KEYS.log, next)) {
-      say(L('saveFailDose'))
+      sayAndEnd(L('saveFailDose'))
       return false
     }
     setLog(next)
@@ -853,38 +1017,44 @@ export default function App() {
   }
 
   // ---------- Flow A: log a dose ----------
+  // Returns true when the turn was handled (asked a follow-up,
+  // confirmed, or re-asked yes/no) and false when it did not parse at
+  // all — the caller (listen/finalize) then runs the one-retry policy
+  // instead of the sorry. The yes/no re-ask branches stay handled:
+  // they re-ask in different words and yes/no already falls back
+  // cross-language, so they are not "not understood" turns.
   function handleDoseSpeech(text) {
     // Awaiting a yes/no on a pending dose? Parse it as a command, never as a new dose.
     if (pendingDose) {
       const yn = parseYesNoFor(text)
-      if (yn === 'yes') { confirmPendingDose('voice'); return }
+      if (yn === 'yes') { confirmPendingDose('voice'); return true }
       if (yn === 'no') {
         setPendingDose(null)
         setAwaitingDoseChoice(false)
         say(L('doseConfirmNo'))
-        return
+        return true
       }
       registerVoiceFail()
       say(L('doseSayYesNo'))
-      return
+      return true
     }
     if (pendingTapDose) {
       const yn = parseYesNoFor(text)
-      if (yn === 'yes') { confirmPendingDose('voice'); return }
+      if (yn === 'yes') { confirmPendingDose('voice'); return true }
       if (yn === 'no') {
         setPendingTapDose(null)
-        say(L('tapConfirmNo'))
-        return
+        sayAndEnd(L('tapConfirmNo'))
+        return true
       }
       registerVoiceFail()
       say(L('tapSayYesNo'))
-      return
+      return true
     }
     let med = findMed(text)
     // Bare "took my medicine" with no name: never guess the first remaining dose.
-    const bareTaken = lang === 'en'
-      ? /\b(took|taken)\b|\bhad it\b/i.test(text)
-      : /ले ली|ली है|खा ली/.test(text)
+    // Both languages, whatever the UI language: a Hindi "ले ली" in
+    // English mode (or "took" in Hindi mode) is still a dose log.
+    const bareTaken = /\b(took|taken)\b|\bhad it\b/i.test(text) || /ले ली|ली है|खा ली/.test(text)
     if (!med && bareTaken) {
       if (remaining.length === 1) {
         med = remaining[0]
@@ -893,26 +1063,25 @@ export default function App() {
         setShowAllDoseChoice(false)
         const names = capSpoken(remaining.map((m) => spokenName(m)))
         say(L('doseWhichOne', { names }))
-        return
+        return true
       } else {
-        say(L('allDosesDone'))
-        return
+        sayAndEnd(L('allDosesDone'))
+        return true
       }
     }
     if (!med) {
-      registerVoiceFail()
-      say(L('doseNotUnderstood'))
-      return
+      return false
     }
     setAwaitingDoseChoice(false)
     if (takenIds.has(med.id)) {
-      say(L('doseAlreadyTaken', { name: spokenName(med) }))
-      return
+      sayAndEnd(L('doseAlreadyTaken', { name: spokenName(med) }))
+      return true
     }
     // `via` records the INITIATION channel for the 80% metric: a dose
     // spoken here counts as voice even if the user confirms by tapping.
     setPendingDose({ ...med, via: 'voice' })
     say(L('doseConfirmAsk', { name: spokenName(med) }))
+    return true
   }
 
   // One canonical dose confirm: whichever pending (voice read-back or
@@ -927,7 +1096,7 @@ export default function App() {
     if (takenIds.has(med.id)) {
       setPendingDose(null)
       setPendingTapDose(null)
-      say(L('doseAlreadyTaken', { name: spokenName(med) }))
+      sayAndEnd(L('doseAlreadyTaken', { name: spokenName(med) }))
       return
     }
     setPendingDose(null)
@@ -936,7 +1105,7 @@ export default function App() {
     // confirmation channel: a spoken dose confirmed by tapping हाँ is
     // still a voice confirmation for the weekly metric.
     const time = writeDose(med, med.via || source)
-    if (time) say(wasTap ? L('tapDoseLogged', { name: spokenName(med) }) : L('doseLogged', { name: spokenName(med), time: fmtTime(time) }))
+    if (time) sayAndEnd(wasTap ? L('tapDoseLogged', { name: spokenName(med) }) : L('doseLogged', { name: spokenName(med), time: fmtTime(time) }))
   }
 
   function requestTapDose(med) {
@@ -961,11 +1130,11 @@ export default function App() {
   // ---------- Flow B: what's left today ----------
   function handleRemaining() {
     if (meds.length === 0) {
-      say(L('noMedsSpoken'))
+      sayAndEnd(L('noMedsSpoken'))
       return
     }
     if (remaining.length === 0) {
-      say(L('allDoneCongrats'))
+      sayAndEnd(L('allDoneCongrats'))
       return
     }
     const names = capSpoken(remaining.map((m) => `${spokenName(m)} — ${fmtTime(m.time)}`))
@@ -982,14 +1151,15 @@ export default function App() {
   // question re-answers; a dose name logs that dose (dose flow); anything
   // else falls through to the dose handler (which registers the failure).
   function handleRemainingSpeech(text) {
-    const asksAgain = lang === 'en'
-      ? /\b(left|remaining)\b|\bwhat else\b|\bstill to take\b/i.test(text)
-      : /बची|बची हुई|कौन सी दवाई|कौनसी दवाई|क्या बचा|बचा है|बाकी|और क्या बचा/.test(text)
+    // Both languages, whatever the UI language: a Hindi "क्या बचा है"
+    // in English mode is still a what's-left question.
+    const asksAgain = /\b(left|remaining)\b|\bwhat else\b|\bstill to take\b/i.test(text)
+      || /बची|बची हुई|कौन सी दवाई|कौनसी दवाई|क्या बचा|बचा है|बाकी|और क्या बचा/.test(text)
     if (asksAgain) {
       handleRemaining()
-      return
+      return true
     }
-    handleDoseSpeech(text)
+    return handleDoseSpeech(text)
   }
 
   // ---------- Flow C: symptom intake ----------
@@ -1001,9 +1171,7 @@ export default function App() {
     const parsed = parseSymptomFor(text)
     const merged = mergeSymptomDraft(previous, parsed)
     if (merged.symptoms.length === 0) {
-      registerVoiceFail()
-      say(L('symptomNotUnderstood'))
-      return
+      return false
     }
     // "कल" (Hindi only) means yesterday AND tomorrow — ask, never guess.
     if (parsed.kalAmbiguous && awaitingAnswer !== 'kal' && !merged.since) {
@@ -1011,7 +1179,7 @@ export default function App() {
       setAwaitingAnswer('kal')
       setSymptomQuestion('kalQuestion')
       say(L('kalQuestion'))
-      return
+      return true
     }
     if (awaitingAnswer === 'kal') {
       const past = lang === 'en'
@@ -1027,14 +1195,14 @@ export default function App() {
         setSymptomDraft(merged)
         setSymptomQuestion('kalSinceQuestion')
         setAwaitingAnswer('since')
-        return
+        return true
       } else {
         // Answer did not resolve कल — ask the since question directly.
         setSymptomDraft(merged)
         setAwaitingAnswer('since')
         setSymptomQuestion('sinceQuestion')
         say(L('sinceQuestion'))
-        return
+        return true
       }
     }
     // At most two clarifying questions (since, then severity). Re-ask instead
@@ -1044,14 +1212,14 @@ export default function App() {
       setAwaitingAnswer('since')
       setSymptomQuestion('sinceQuestion')
       say(L('sinceQuestion'))
-      return
+      return true
     }
     if (awaitingAnswer === 'since' && !merged.since) {
       // Severity-only reply to the since question: ask since again.
       setSymptomDraft(merged)
       setSymptomQuestion('sinceQuestion')
       say(L('sinceUnclear'))
-      return
+      return true
     }
     // Severity is asked whenever it is missing — not only as a follow-up
     // to a since-answer (old bug: "दो दिन से बुखार है" was confirmed
@@ -1061,7 +1229,7 @@ export default function App() {
       setAwaitingAnswer('severity')
       setSymptomQuestion('severityQuestion')
       say(awaitingAnswer === 'severity' ? L('severityUnclear') : L('severityQuestion'))
-      return
+      return true
     }
     // All questions done: show a PENDING summary and ask for confirmation.
     // Nothing is recorded, shared or copied until the user says yes.
@@ -1072,27 +1240,28 @@ export default function App() {
     const sincePart = merged.since ? `, ${sinceText(merged.since)}` : ''
     const severityPart = merged.severity ? `, ${severityText(merged.severity)}` : ''
     say(L('symptomConfirm', { labels: names, sincePart, severityPart }))
+    return true
   }
 
   function handleSymptomSpeech(text) {
     // Confirming a pending symptom summary? yes/no is a command here.
     if (pendingSymptom) {
       const yn = parseYesNoFor(text)
-      if (yn === 'yes') { confirmSymptom(); return }
+      if (yn === 'yes') { confirmSymptom(); return true }
       if (yn === 'no') {
         setPendingSymptom(null)
         setSymptomDraft(null)
         setAwaitingAnswer(null)
         setSymptomQuestion('')
         say(L('symptomConfirmNo'))
-        return
+        return true
       }
       registerVoiceFail()
       say(L('symptomConfirmAskYesNo'))
-      return
+      return true
     }
-    if (awaitingAnswer) processSymptomText(text, symptomDraft)
-    else processSymptomText(text, null)
+    if (awaitingAnswer) return processSymptomText(text, symptomDraft)
+    return processSymptomText(text, null)
   }
 
   function confirmSymptom() {
@@ -1105,9 +1274,9 @@ export default function App() {
       const sincePart = merged.since ? `, ${sinceText(merged.since)}` : ''
       const severityPart = merged.severity ? `, ${severityText(merged.severity)}` : ''
       createAlert('red-flag', L('redFlagAlert', { labels: labelsFor(merged.symptoms), sincePart, severityPart }), { key: 'redFlagAlert', vars: { symptomKeys: merged.symptoms.map((s) => s.key), since: merged.since || '', severity: merged.severity || '' } })
-      say(L('symptomSavedRed'))
+      sayAndEnd(L('symptomSavedRed'))
     } else {
-      say(L('symptomSaved'))
+      sayAndEnd(L('symptomSaved'))
     }
   }
 
@@ -1187,53 +1356,53 @@ export default function App() {
       const time = parseTimeFor(text)
       if (!time) {
         // Never repeat the identical question forever (fix pass 7):
-        // the global voiceFails counter resets on every successful
-        // listen, so it never rose here and the big-button fallback
-        // never appeared. Count per flow instead, and escalate on the
-        // 2nd miss: suggest a time (the part of the day the user
-        // named, else morning 08:00) and read it back with the
-        // confirm prompt — the next turn goes through the yes/no
-        // confirm branch, so nothing is saved unconfirmed. The loop
-        // keeps listening after this (voiceFails stays below 2), so
-        // the confirm turn works by voice, and the fallback Yes/No
-        // buttons and the confirm card's mic button work too.
+        // count per flow instead, and escalate on the 2nd miss:
+        // suggest a time (the part of the day the user named, else
+        // morning 08:00) and read it back with the confirm prompt —
+        // the next turn goes through the yes/no confirm branch, so
+        // nothing is saved unconfirmed. A null time counts as a
+        // global voice failure too (the per-flow counter is the
+        // escalation mechanism, the global counter is the fallback
+        // budget). The escalation itself resets the global streak
+        // (fix pass 8b): it asks a NEW question, and the confirm
+        // turn must work by voice — without the reset, two misses
+        // would end the loop just as the confirm is spoken.
         registerVoiceFail()
         addMedTimeFailsRef.current += 1
         if (addMedTimeFailsRef.current >= 2) {
           const suggested = periodDefaultTime(text) || '08:00'
           addMedTimeFailsRef.current = 0
           setPendingMed({ name: pendingMed.name, time: suggested })
+          resetVoiceFails()
           say(L('addMedConfirm', { name: pendingMed.name, time: fmtTime(suggested) }))
-          return
+          return true
         }
         say(L('addMedAskTime', { name: pendingMed.name }))
-        return
+        return true
       }
       addMedTimeFailsRef.current = 0
       setPendingMed({ name: pendingMed.name, time })
       say(L('addMedConfirm', { name: pendingMed.name, time: fmtTime(time) }))
-      return
+      return true
     }
     // Confirming a pending medicine?
     if (pendingMed && pendingMed.time) {
       const yn = parseYesNoFor(text)
-      if (yn === 'yes') { confirmAddMed(); return }
+      if (yn === 'yes') { confirmAddMed(); return true }
       if (yn === 'no') {
         addMedTimeFailsRef.current = 0
         setPendingMed(null)
-        say(L('addMedNo'))
-        return
+        sayAndEnd(L('addMedNo'))
+        return true
       }
       registerVoiceFail()
       say(L('addMedConfirmAsk'))
-      return
+      return true
     }
     const time = parseTimeFor(text)
     const name = extractMedNameFor(text)
     if (!name) {
-      registerVoiceFail()
-      say(L('addMedNotUnderstood'))
-      return
+      return false
     }
     // A bare "हाँ" / "yes" is an answer, never a medicine name: without
     // this guard a first-turn "हाँ" in add-medicine mode created a
@@ -1243,20 +1412,19 @@ export default function App() {
     // extracts a real name and proceeds.
     const bareYesNo = ['हाँ', 'हां', 'हा', 'हाँ जी', 'जी हाँ', 'जी', 'haan', 'han', 'ha', 'ji haan', 'ji', 'yes', 'ok', 'okay', 'no', 'नहीं', 'नही', 'nahi', 'naahi', 'nahin']
     if (bareYesNo.includes(name.trim().toLowerCase())) {
-      registerVoiceFail()
-      say(L('addMedNotUnderstood'))
-      return
+      return false
     }
     if (!time) {
       // Never silently default to 08:00 — ask for the time.
       addMedTimeFailsRef.current = 0
       setPendingMed({ name, time: null })
       say(L('addMedAskTime2', { name }))
-      return
+      return true
     }
     addMedTimeFailsRef.current = 0
     setPendingMed({ name, time })
     say(L('addMedConfirm', { name, time: fmtTime(time) }))
+    return true
   }
 
   function confirmAddMed() {
@@ -1273,11 +1441,11 @@ export default function App() {
     // Empty/invalid time is rejected, never stored and never announced
     // as success (an empty time used to wipe the whole list on reload).
     if (!isValidTimeString(time)) {
-      say(L('addMedInvalidTime'))
+      sayAndEnd(L('addMedInvalidTime'))
       return
     }
     if (meds.some((m) => normalizeMedName(m.name) === normalizeMedName(trimmed))) {
-      say(L('addMedExists', { name: trimmed }))
+      sayAndEnd(L('addMedExists', { name: trimmed }))
       return
     }
     // One unbounded input: cap the list at 50 medicines. Past that the
@@ -1297,7 +1465,7 @@ export default function App() {
     setMeds(next)
     setNewMedName('')
     setNewMedTime('')
-    say(L('addMedAdded', { name: spokenName(med), time: fmtTime(time) }))
+    sayAndEnd(L('addMedAdded', { name: spokenName(med), time: fmtTime(time) }))
   }
 
   // ---------- Evening check-in (gated on confirmation, like everything else) ----------
@@ -1320,7 +1488,7 @@ export default function App() {
     if (mood === 'kharab') {
       createAlert('checkin-kharab', L('checkinKharabAlert', { date: fmtDate(new Date()) }), { key: 'checkinKharabAlert', vars: { date: key } })
     }
-    say(moodAckFor(lang, mood))
+    sayAndEnd(moodAckFor(lang, mood))
   }
 
   function handleCheckinSpeech(text) {
@@ -1331,19 +1499,18 @@ export default function App() {
       const { mood } = pendingCheckin
       setPendingCheckin(null)
       recordCheckin(mood)
-      return
+      return true
     }
     if (r.action === 'cancel') {
       setPendingCheckin(null)
-      say(L('tapConfirmNo'))
-      return
+      sayAndEnd(L('tapConfirmNo'))
+      return true
     }
     if (r.action === 'ask') {
       askCheckin(r.mood)
-      return
+      return true
     }
-    registerVoiceFail()
-    say(r.wasPending ? L('tapSayYesNo') : L('checkinNotUnderstood'))
+    return false
   }
 
   // ---------- Notifications (browser, opt-in) ----------
@@ -1529,6 +1696,7 @@ export default function App() {
     // call stopListening() here — it clears loopModeRef and sends 'stop'.
     // Bumping sessionIdRef makes the aborted session's onerror/onend
     // handlers early-return on their session-identity guard.
+    if (graceTimerRef.current) { clearTimeout(graceTimerRef.current); graceTimerRef.current = null }
     if (listenTimerRef.current) { clearTimeout(listenTimerRef.current); listenTimerRef.current = null }
     if (recogRef.current) { try { recogRef.current.abort() } catch { /* ignore */ } }
     recogRef.current = null
@@ -1540,7 +1708,47 @@ export default function App() {
     // SPEAKING for say()'s ttsEnd to restart the loop. 'heard' moves
     // LISTENING → SPEAKING and is a no-op from any other state.
     loopEvent({ type: 'heard' })
+    // An explicit toggle MUST switch (fix pass 8): a pending question
+    // is abandoned, not re-spoken in the new language — re-speaking it
+    // trapped the user in the same question. The loop stays live in
+    // the same mode, so the next turn is heard in the new language.
+    if (pendingSection() || pendingHelp) {
+      abandonPending()
+      say(t(next, 'switchLeaving'), next)
+      return
+    }
     say(pendingQuestionText({ pendingSymptom, symptomQuestion, pendingHelp, pendingDose, pendingTapDose, pendingMed, pendingCheckin, todaysCheckin, pendingDelete, awaitingDoseChoice, remaining }, next), next)
+  }
+
+  // The sorry line for a turn that failed even after its one retry:
+  // the same line the flow handler used to speak itself. A pending
+  // check-in re-asks yes/no instead (the check-in handler's branch).
+  function notUnderstoodKeyFor(mode) {
+    if (mode === 'symptom') return 'symptomNotUnderstood'
+    if (mode === 'addmed') return 'addMedNotUnderstood'
+    if (mode === 'checkin') return (convRef.current && convRef.current.pendingCheckin) ? 'tapSayYesNo' : 'checkinNotUnderstood'
+    return 'doseNotUnderstood' // dose + remaining (which delegates to dose)
+  }
+
+  // Abandon every UNCONFIRMED pending question (fix pass 8): only an
+  // explicit user tap/switch may do this, never the app on its own.
+  // Nothing confirmed is ever discarded — a logged dose, a saved
+  // symptom or a recorded check-in is already stored, and a delete
+  // abandoned here simply does not happen. The per-flow add-med
+  // counter resets so the abandoned flow cannot escalate later.
+  function abandonPending() {
+    setPendingDose(null)
+    setPendingTapDose(null)
+    setPendingSymptom(null)
+    setSymptomDraft(null)
+    setSymptomQuestion('')
+    setAwaitingAnswer(null)
+    setPendingMed(null)
+    setPendingCheckin(null)
+    setPendingDelete(null)
+    setPendingHelp(false)
+    setAwaitingDoseChoice(false)
+    addMedTimeFailsRef.current = 0
   }
 
   // ---------- Section guard: a pending confirmation is never orphaned ----------
@@ -1558,30 +1766,34 @@ export default function App() {
     return null
   }
 
-  function reSpeakPending() {
-    const state = { pendingSymptom, symptomQuestion, pendingHelp, pendingDose, pendingTapDose, pendingMed, pendingCheckin, todaysCheckin, pendingDelete, awaitingDoseChoice, remaining }
-    say(pendingQuestionText(state, lang))
-  }
-
-  // Toggle a section, refusing to collapse the one holding a pending confirm.
+  // Toggle a section. Leaving the section that holds a pending confirm
+  // — collapsing it, or opening a different one — abandons the
+  // unconfirmed question (fix pass 8) instead of re-speaking it: the
+  // tap is an explicit switch, and re-speaking trapped the user in the
+  // same question. Re-opening the pending section itself keeps it.
   function toggleSection(name) {
-    if (openSection === name && pendingSection() === name) {
-      reSpeakPending()
+    const pending = pendingSection()
+    if (pending && (name !== pending || openSection === name)) {
+      abandonPending()
+      stopListening(true)
+      setOpenSection(openSection === name ? null : name)
+      say(L('switchLeaving'))
       return
     }
     setOpenSection(openSection === name ? null : name)
   }
 
-  // Start listening in a section, refusing to switch away from a pending
-  // confirm in another section (re-speak it instead).
+  // Start listening in a section. An explicit mic tap on a different
+  // option MUST switch (fix pass 8): the pending confirm in the other
+  // section is abandoned and the loop restarts cleanly in the new
+  // mode, instead of refusing and re-speaking the old question.
   function startListen(section, mode, handler) {
-    if (pendingHelp) {
-      reSpeakPending()
-      return
-    }
     const pending = pendingSection()
-    if (pending && pending !== section) {
-      reSpeakPending()
+    if (pendingHelp || (pending && pending !== section)) {
+      abandonPending()
+      setOpenSection(section)
+      speakThenListen(mode)
+      say(L('switchLeaving'))
       return
     }
     setOpenSection(section)
