@@ -59,19 +59,28 @@ test('fix11b: kal past/future regexes accept Roman-Hindi answers', () => {
 // --- Item 8: countdown resets every session ---
 
 test('fix11b: ListenCountdown remounts per listen session', () => {
-  assert.ok(appSource.includes('key={listenSeq}'), 'countdown must take the session counter as key')
+  // Fix pass 15: the countdown lives in SpokenPanel.jsx now, the
+  // session counter is still bumped in App.jsx.
+  const panelSource = readFileSync(new URL('../src/components/SpokenPanel.jsx', import.meta.url), 'utf8')
+  assert.ok(panelSource.includes('key={listenSeq}'), 'countdown must take the session counter as key')
   assert.ok(appSource.includes('setListenSeq((s) => s + 1)'), 'listen() must bump the session counter')
 })
 
 // --- Item 9: help confirm outside the voice-fails gate ---
 
 test('fix11b: help confirm renders outside the voice-fails gate, with Yes/No', () => {
-  const helpIdx = appSource.indexOf('data-confirm="help"')
+  // Fix pass 15: the box itself lives in ConfirmBoxes.jsx; App.jsx
+  // renders it at {pendingHelp && ...} BEFORE the {voiceFails >= 2}
+  // fallback gate, so it still renders outside the gate.
+  const boxesSource = readFileSync(new URL('../src/components/ConfirmBoxes.jsx', import.meta.url), 'utf8')
+  assert.ok(boxesSource.includes('data-confirm="help"'), 'help confirm box must exist')
+  assert.ok(boxesSource.includes('{L(\'fallbackYes\')}'), 'help confirm must have a Yes button')
+  assert.ok(boxesSource.includes('{L(\'fallbackNo\')}'), 'help confirm must have a No button')
+  const helpIdx = appSource.indexOf('{pendingHelp && (')
   const gateIdx = appSource.indexOf('voiceFails >= 2')
-  assert.ok(helpIdx !== -1, 'help confirm box must exist')
-  assert.ok(helpIdx < gateIdx, 'help confirm must render before (outside) the voice-fails gate')
-  assert.ok(appSource.includes('onClick={fallbackHelp}'), 'help confirm Yes must create the alert')
-  assert.ok(appSource.includes("onClick={() => { setPendingHelp(false); say(L('helpCancelled')) }}"), 'help confirm No must cancel it')
+  assert.ok(helpIdx !== -1 && helpIdx < gateIdx, 'help confirm must render before (outside) the voice-fails gate')
+  assert.ok(appSource.includes('onYes={fallbackHelp}'), 'help confirm Yes must create the alert')
+  assert.ok(appSource.includes("onNo={() => { setPendingHelp(false); say(L('helpCancelled')) }}"), 'help confirm No must cancel it')
 })
 
 // --- Item 10: joined reminder utterance capped ---
@@ -247,21 +256,33 @@ test('fix11b: spoken onboarding includes the Google-audio line; focus ring shows
   assert.ok(STRINGS.hi.onboardSpoken.includes('Google'), 'spoken onboarding must include the Google-audio line (hi)')
   assert.ok(STRINGS.en.onboardSpoken.includes('Google'), 'spoken onboarding must include the Google-audio line (en)')
   assert.ok(cssSource.includes('[data-confirm]:focus'), 'confirm boxes must show a ring on programmatic focus')
-  assert.ok(appSource.includes('htmlFor="symptom-text"'), 'symptom input must have a visible label')
-  assert.ok(appSource.includes('id="symptom-text"'), 'symptom input label must point at the input')
+  // Fix pass 15: the symptom input lives in SymptomSection.jsx now.
+  const symptomSource = readFileSync(new URL('../src/components/SymptomSection.jsx', import.meta.url), 'utf8')
+  assert.ok(symptomSource.includes('htmlFor="symptom-text"'), 'symptom input must have a visible label')
+  assert.ok(symptomSource.includes('id="symptom-text"'), 'symptom input label must point at the input')
 })
 
 test('fix11b: log lines tag demo names; reminder effect guarded by onboarding', () => {
-  const logSection = appSource.slice(appSource.indexOf('Dose log'), appSource.indexOf('clearLogBtn'))
-  assert.ok(logSection.includes('demoTag'), 'log lines must tag demo medicines')
+  // Fix pass 15: the log section lives in LogSection.jsx now.
+  const logSource = readFileSync(new URL('../src/components/LogSection.jsx', import.meta.url), 'utf8')
+  assert.ok(logSource.includes('demoTag'), 'log lines must tag demo medicines')
   const tick = appSource.slice(appSource.indexOf('Spoken dose reminders'), appSource.indexOf('function stopListening'))
   assert.ok(tick.includes('if (!onboarded) return'), 'reminder tick must not fire before onboarding')
   assert.ok(tick.includes('const today = todayKey(new Date())'), 'reminder tick must use a fresh date')
 })
 
 test('fix11b: wipe / clear-log / notif confirms are alertdialogs in the focus effect', () => {
+  // Fix pass 15: the confirm boxes live in their section components
+  // now (LogSection / FooterSection / RemainingSection); the focus
+  // effect that targets them still lives in App.jsx.
+  const sections = {
+    clearlog: '../src/components/LogSection.jsx',
+    wipe: '../src/components/FooterSection.jsx',
+    notif: '../src/components/RemainingSection.jsx',
+  }
   for (const target of ['clearlog', 'wipe', 'notif']) {
-    assert.ok(appSource.includes(`data-confirm="${target}"`), `${target} confirm must carry data-confirm`)
+    const source = readFileSync(new URL(sections[target], import.meta.url), 'utf8')
+    assert.ok(source.includes(`data-confirm="${target}"`), `${target} confirm must carry data-confirm`)
   }
   assert.ok(appSource.includes("pendingClearLog ? 'clearlog'"), 'focus effect must target clear-log')
   assert.ok(appSource.includes("pendingWipe || pendingWipe2 ? 'wipe'"), 'focus effect must target wipe')

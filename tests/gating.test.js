@@ -73,8 +73,10 @@ test('App never persists the draft', () => {
 })
 
 test('confirmed summary renders only from the confirmed record', () => {
+  // Fix pass 15: the summary block lives in SymptomSection.jsx now.
+  const symptomSource = readFileSync(new URL('../src/components/SymptomSection.jsx', import.meta.url), 'utf8')
   assert.ok(
-    appSource.includes('{symptom && symptom.symptoms.length > 0 && ('),
+    symptomSource.includes('{symptom && symptom.symptoms.length > 0 && ('),
     'the Share/Copy summary block is gated on the confirmed symptom',
   )
 })

@@ -28,7 +28,9 @@ test('A2: weeklyAckSummary counts only red-flag alerts and never returns null', 
   assert.ok(alertsSource.includes('pct: total === 0 ? 0'), 'an empty window is a visible zero, not null')
   const summaryBody = alertsSource.slice(alertsSource.indexOf('export function weeklyAckSummary'), alertsSource.indexOf('export function weeklyVoiceShare'))
   assert.equal((summaryBody.match(/return null/g) || []).length, 0, 'weeklyAckSummary must never return null')
-  assert.ok(appSource.includes("weekAck.total > 0"), 'the UI must branch on total, not on a null')
+  // Fix pass 15: the alerts section lives in AlertsSection.jsx now.
+  const alertsSectionSource = readFileSync(new URL('../src/components/AlertsSection.jsx', import.meta.url), 'utf8')
+  assert.ok(alertsSectionSource.includes("weekAck.total > 0"), 'the UI must branch on total, not on a null')
 })
 
 test('A3: missed-dose alerts fire for seed medicines too', () => {
@@ -39,9 +41,11 @@ test('A3: missed-dose alerts fire for seed medicines too', () => {
 test('A4: fallback never opens a dose confirm during a symptom question', () => {
   assert.ok(appSource.includes("if (awaitingAnswer && symptomQuestion) { say(L(symptomQuestion)); return }"), 'Yes during a clarifying question re-asks it')
   assert.ok(appSource.includes("if (pendingMed && !pendingMed.time) { say(L('addMedAskTime'"), 'Yes with a pending medicine and no time re-asks the time')
-  assert.ok(appSource.includes("ansSinceToday"), 'since answers have tap buttons')
-  assert.ok(appSource.includes("ansSeverityMild"), 'severity answers have tap buttons')
-  assert.ok(appSource.includes("ansKalPast"), 'kal answers have tap buttons')
+  // Fix pass 15: the symptom answer buttons live in SymptomSection.jsx now.
+  const symptomSource = readFileSync(new URL('../src/components/SymptomSection.jsx', import.meta.url), 'utf8')
+  assert.ok(symptomSource.includes("ansSinceToday"), 'since answers have tap buttons')
+  assert.ok(symptomSource.includes("ansSeverityMild"), 'severity answers have tap buttons')
+  assert.ok(symptomSource.includes("ansKalPast"), 'kal answers have tap buttons')
 })
 
 test('A5: CI runs tests and lint (the missing-import guard)', () => {
@@ -107,11 +111,15 @@ test('B15: onboarding gates the app, and the wipe takes two confirms', () => {
   assert.ok(appSource.includes('{onboarded && (<>'), 'functional sections are gated on onboarding')
   assert.ok(appSource.includes('onboardSpoken'), 'onboarding is spoken aloud on first run')
   assert.ok(appSource.includes('pendingWipe2'), 'erasing everything takes a second confirm')
-  assert.ok(appSource.includes('listeningCountdown'), 'the silence timeout shows a countdown')
+  // Fix pass 15: the countdown lives in its own component file now.
+  const countdownSource = readFileSync(new URL('../src/components/ListenCountdown.jsx', import.meta.url), 'utf8')
+  assert.ok(countdownSource.includes('listeningCountdown'), 'the silence timeout shows a countdown')
 })
 
 test('B17: dead show-tap-again action is gone, alerts list expands', () => {
   assert.equal((loopSource.match(/show-tap-again/g) || []).length, 0, 'no show-tap-again anywhere in loop.js')
   assert.ok(appSource.includes('showAllAlerts'), 'the alert list must expand past 5')
-  assert.ok(appSource.includes("L('footerPrototype')"), 'the footer carries the verbatim prototype disclaimer')
+  // Fix pass 15: the footer lives in FooterSection.jsx now.
+  const footerSource = readFileSync(new URL('../src/components/FooterSection.jsx', import.meta.url), 'utf8')
+  assert.ok(footerSource.includes("L('footerPrototype')"), 'the footer carries the verbatim prototype disclaimer')
 })

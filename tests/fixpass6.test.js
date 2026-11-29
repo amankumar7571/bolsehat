@@ -135,8 +135,10 @@ test('firstWeekVoiceShare reports how many days were actually logged', () => {
 })
 
 test('the log section shows the partial-baseline caveat while days < 7', () => {
-  assert.ok(appSource.includes('weekVoiceFirst.days < 7'), 'the UI must branch on the logged-day count')
-  assert.ok(appSource.includes("L('weekVoiceFirstPartial'"), 'the caveat must use the new i18n key')
+  // Fix pass 15: the log section lives in LogSection.jsx now.
+  const logSource = readFileSync(new URL('../src/components/LogSection.jsx', import.meta.url), 'utf8')
+  assert.ok(logSource.includes('weekVoiceFirst.days < 7'), 'the UI must branch on the logged-day count')
+  assert.ok(logSource.includes("L('weekVoiceFirstPartial'"), 'the caveat must use the new i18n key')
   assert.ok(STRINGS.hi.weekVoiceFirstPartial && STRINGS.en.weekVoiceFirstPartial, 'weekVoiceFirstPartial must exist in both languages')
   assert.match(STRINGS.hi.weekVoiceFirstPartial, /{days}/, 'the Hindi caveat must name the logged days')
 })
