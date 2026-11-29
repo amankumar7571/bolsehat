@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { silentRestartDecision, shouldFallbackOneShot, MAX_SILENT_RESTARTS, NO_RESULT_FALLBACK_MS } from '../src/lib/sessionHealth.js'
+import { silentRestartDecision, MAX_SILENT_RESTARTS } from '../src/lib/sessionHealth.js'
 import { GRACE_MS, decideRetryKind } from '../src/lib/retry.js'
 import { LOOP_STATES, resumeDecision, turnFailsAfter } from '../src/lib/loop.js'
 import { STRINGS } from '../src/lib/i18n.js'
@@ -24,6 +24,12 @@ import { STRINGS } from '../src/lib/i18n.js'
 // locked voice. No mic exists headlessly, so the pure decision logic
 // and the session state machine are tested, and the wiring is
 // verified by reading the code paths.
+//
+// Fix pass 10 (29 Nov): the 8 s no-result fallback could never fire —
+// every silent restart re-armed its timer — so one-shot became the
+// DEFAULT listen mode and the fallback was deleted. The fallback
+// tests below were removed with it; the silent-restart tests stay,
+// since that path is unchanged and correct for one-shot.
 
 const appSource = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
 const speechSource = readFileSync(new URL('../src/lib/speech.js', import.meta.url), 'utf8')
@@ -45,16 +51,11 @@ const saySrc = appSource.slice(
   appSource.indexOf('function say(text, langOverride, opts = {}) {'),
   appSource.indexOf('function sayAndEnd'),
 )
-const stopSrc = appSource.slice(
-  appSource.indexOf('function stopListening(silent) {'),
-  appSource.indexOf('// One consecutive-failure counter'),
-)
 
 // --- Constants. ---
 
-test('session health: budgets are 3 silent restarts and an 8 s no-result window', () => {
+test('session health: budget is 3 silent restarts per turn', () => {
   assert.equal(MAX_SILENT_RESTARTS, 3)
-  assert.equal(NO_RESULT_FALLBACK_MS, 8000)
 })
 
 // --- Suspect 1+2: silent restarts are bounded, then the app speaks. ---
@@ -96,26 +97,6 @@ test('session health: two budget-exhausted turns reach the fallback and end the 
   }), 'end')
 })
 
-// --- Suspect 4: one-shot fallback decision. ---
-
-test('shouldFallbackOneShot: continuous silence for the full window falls back', () => {
-  assert.equal(shouldFallbackOneShot({ elapsedMs: 8000, heardAnything: false, oneShot: false, fallbackUsed: false }), true)
-  assert.equal(shouldFallbackOneShot({ elapsedMs: 20000, heardAnything: false, oneShot: false, fallbackUsed: false }), true)
-})
-
-test('shouldFallbackOneShot: no fallback before the window, or once anything was heard', () => {
-  assert.equal(shouldFallbackOneShot({ elapsedMs: 7999, heardAnything: false, oneShot: false, fallbackUsed: false }), false)
-  assert.equal(shouldFallbackOneShot({ elapsedMs: 0, heardAnything: false, oneShot: false, fallbackUsed: false }), false)
-  // Any result at all (even an interim) means the service delivers.
-  assert.equal(shouldFallbackOneShot({ elapsedMs: 8000, heardAnything: true, oneShot: false, fallbackUsed: false }), false)
-  assert.equal(shouldFallbackOneShot({ elapsedMs: 20000, heardAnything: true, oneShot: false, fallbackUsed: false }), false)
-})
-
-test('shouldFallbackOneShot: never twice per turn, never from a one-shot session', () => {
-  assert.equal(shouldFallbackOneShot({ elapsedMs: 8000, heardAnything: false, oneShot: false, fallbackUsed: true }), false)
-  assert.equal(shouldFallbackOneShot({ elapsedMs: 8000, heardAnything: false, oneShot: true, fallbackUsed: false }), false)
-})
-
 // --- Wiring: onend restarts silently before ever speaking. ---
 
 test('wiring: onend consults the silent-restart budget before speaking', () => {
@@ -153,57 +134,37 @@ test('wiring: hard errors still speak immediately, never silently restart', () =
 
 // --- Wiring: one-shot fallback. ---
 
-test('wiring: listen() runs one-shot when opts.oneShot is set', () => {
-  assert.ok(listenSrc.includes('const oneShot = Boolean(opts.oneShot)'))
-  // Continuous + interim stay the default (fix pass 8); one-shot only
-  // overrides them for the fallback session.
-  assert.ok(listenSrc.includes('recog.continuous = true'))
-  assert.ok(listenSrc.includes('recog.interimResults = true'))
+test('wiring: one-shot is the default mode now (fix pass 10), no continuous override', () => {
+  // One-shot is unconditional: no opts.oneShot branch, no continuous
+  // default left anywhere in listen().
   assert.ok(listenSrc.includes('recog.continuous = false'))
   assert.ok(listenSrc.includes('recog.interimResults = false'))
-})
-
-test('wiring: the no-result timer falls back to one-shot for the same turn', () => {
-  assert.ok(listenSrc.includes('NO_RESULT_FALLBACK_MS'))
-  assert.ok(listenSrc.includes('shouldFallbackOneShot'))
-  assert.ok(listenSrc.includes('listen(mode, onResult, { ...opts, isRetry: true, oneShot: true })'))
+  assert.ok(!listenSrc.includes('recog.continuous = true'))
+  assert.ok(!listenSrc.includes('recog.interimResults = true'))
+  assert.ok(!listenSrc.includes('const oneShot = Boolean(opts.oneShot)'))
 })
 
 test('wiring: a one-shot session accepts its final result at once, no grace wait', () => {
-  assert.ok(listenSrc.includes('if (oneShot && processedFinals > 0) { finalize(); return }'))
+  assert.ok(listenSrc.includes('if (processedFinals > 0) { finalize(); return }'))
 })
 
-test('wiring: any result marks the turn heard, so the fallback cannot fire after it', () => {
-  assert.ok(listenSrc.includes('if (e.results && e.results.length > 0) heardAnythingRef.current = true'))
-})
-
-test('wiring: the per-turn budgets reset only on a fresh listen, never on a retry', () => {
+test('wiring: the per-turn budget resets only on a fresh listen, never on a retry', () => {
   // The retry budget keeps its exact one-line reset (fix pass 8 pins it);
-  // the pass-9 budgets reset in the block right after it.
+  // the pass-9 silent-restart budget resets in the block right after it.
+  // (Fix pass 10 deleted the fallback budgets.)
   assert.ok(listenSrc.includes('if (!opts.isRetry) turnRetryRef.current = false'))
   const resetAt = listenSrc.indexOf('if (!opts.isRetry) {')
   assert.ok(resetAt !== -1)
   const block = listenSrc.slice(resetAt, resetAt + 300)
   assert.ok(block.includes('silentRestartsRef.current = 0'))
-  assert.ok(block.includes('oneShotFallbackUsedRef.current = false'))
-  assert.ok(block.includes('heardAnythingRef.current = false'))
+  assert.ok(!block.includes('oneShotFallbackUsedRef'))
+  assert.ok(!block.includes('heardAnythingRef'))
 })
 
 // --- Wiring: empty finalize re-arms the grace (suspect 3). ---
 
 test('wiring: finalize with nothing heard re-arms the grace instead of returning silently', () => {
   assert.ok(finalizeSrc.includes('if (!full) { armGrace(); return }'))
-})
-
-test('wiring: a settled finalize clears the fallback timer', () => {
-  assert.ok(finalizeSrc.includes('clearFallbackTimer()'))
-})
-
-test('wiring: the fallback timer is cleared with the session everywhere it can die', () => {
-  assert.ok(stopSrc.includes('clearFallbackTimer()'))
-  assert.ok(listenSrc.includes('clearFallbackTimer()'))
-  assert.ok(onErrorSrc.includes('clearFallbackTimer()'))
-  assert.ok(onEndSrc.includes('clearFallbackTimer()'))
 })
 
 test('wiring: the 20 s stuck-listen timer still bounds every session', () => {
