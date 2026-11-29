@@ -12,6 +12,12 @@ export const KEYS = {
   checkins: 'bolsehat_checkins',
   alerts: 'bolsehat_alerts',
   onboarded: 'bolsehat_onboarded',
+  // Durable record of the elder's agreement to share (fix pass 13):
+  // the first share in a session still asks for a one-line confirm,
+  // but the agreement itself is now stored with a timestamp instead
+  // of living only in a per-session ref. Same { v, at } record shape
+  // as the onboarding consent, same version, same validators.
+  shareConsent: 'bolsehat_share_consent',
   notif: 'bolsehat_notif',
   reminded: 'bolsehat_reminded',
   lang: 'bolsehat_lang',

@@ -36,10 +36,10 @@ export const SYMPTOMS_EN = [
   { key: 'ulti', label: 'Vomiting', words: ['vomiting', 'vomit', 'throwing up', 'nausea', 'nauseous', 'feel like vomiting'] },
   { key: 'dast', label: 'Diarrhoea', words: ['diarrhoea', 'diarrhea', 'loose motions', 'loose motion', 'loose stool'] },
   { key: 'thakan', label: 'Weakness / fatigue', words: ['weakness', 'weak', 'tired', 'fatigue', 'tiredness', 'exhausted'] },
-  { key: 'dard', label: 'Body pain', words: ['body pain', 'body ache', 'pain all over'] },
+  { key: 'dard', label: 'Body pain', words: ['body pain', 'body ache', 'pain all over', 'neck pain', 'pain in my neck', 'neck hurts'] },
   { key: 'gale', label: 'Sore throat', words: ['sore throat', 'throat pain', 'throat hurts'] },
   { key: 'bhukh', label: 'Loss of appetite', words: ['loss of appetite', 'no appetite', 'not hungry', "don't feel hungry", 'no hunger', 'reduced appetite', 'less appetite', 'have less appetite', 'eating less', 'less hungry'] },
-  { key: 'ghutne-dard', label: 'Knee / joint pain', words: ['knee pain', 'joint pain', 'pain in my knee', 'knees hurt', 'knee hurts', 'leg hurts'] },
+  { key: 'ghutne-dard', label: 'Knee / joint pain', words: ['knee pain', 'joint pain', 'pain in my knee', 'knees hurt', 'knee hurts', 'leg hurts', 'leg pain', 'pain in my leg'] },
   { key: 'kamar-dard', label: 'Back pain', words: ['back pain', 'backache', 'pain in my back', 'back hurts'] },
   { key: 'soojan', label: 'Swelling', words: ['swelling', 'swollen', 'puffiness'] },
   { key: 'sunnapan', label: 'Numbness', words: ['numbness', 'numb', 'tingling'] },
@@ -139,7 +139,8 @@ export function parseSymptomEn(text) {
 // ---------- Time parsing ----------
 /**
  * Parse a spoken English time → "HH:MM" or null. Handles: "8 AM",
- * "9:30", "9:30 PM", "8 o'clock", "8 in the morning", "half past
+ * "9:30", "9:30 PM", "8 o'clock", "8 in the morning", "night eight"
+ * (period before the hour — the mirror of "8 at night"), "half past
  * nine" (9:30), "quarter past eight" (8:15), "quarter to nine" (8:45).
  * A bare "9:30" / "9" with no period word is taken as-is (09:30) —
  * never guessed to PM. A bare part of the day with no number
@@ -187,6 +188,18 @@ export function parseTimeEn(text) {
   const withPeriod = t.match(new RegExp(`(${NUM_PATTERN_EN})\\s+(?:in\\s+(?:the\\s+)?|at\\s+)?(morning|evening|afternoon|night)`, 'i'))
   if (withPeriod) {
     let h = numValueEn(withPeriod[1].toLowerCase())
+    if (h === null || h > 12) return null
+    h = applyPeriodEn(h, t)
+    return `${String(h).padStart(2, '0')}:00`
+  }
+  // "night eight" / "morning nine" — period BEFORE the hour, the
+  // mirror of "8 at night". Hindi handles both orders; English must
+  // too, or "night eight" falls through to the 21:00 night default
+  // instead of 20:00 (same class of bug as the old Hindi bare-hour
+  // default). Must sit before the bare-period branch below.
+  const periodFirst = t.match(new RegExp(`(morning|afternoon|evening|night)\\s+(${NUM_PATTERN_EN})`, 'i'))
+  if (periodFirst) {
+    let h = numValueEn(periodFirst[2].toLowerCase())
     if (h === null || h > 12) return null
     h = applyPeriodEn(h, t)
     return `${String(h).padStart(2, '0')}:00`
@@ -278,4 +291,12 @@ export const MOOD_ACK_EN = {
   accha: 'Wonderful! Today was good — stay healthy like this.',
   theek: 'Okay — rest, drink water. Tell me again tomorrow.',
   kharab: 'I am sorry — please rest, and if you feel worse, tell your family right away.',
+}
+
+// Mood words for fuzzy matching (alternatives.js) — see MOOD_WORDS_HI
+// in parseHindi.js for the same note.
+export const MOOD_WORDS_EN = {
+  accha: ['good', 'great', 'well', 'nice', 'happy', 'wonderful', 'excellent', 'fantastic'],
+  theek: ['okay', 'ok', 'fine', 'alright', 'average', 'decent'],
+  kharab: ['bad', 'terrible', 'awful', 'unwell', 'sick', 'poorly', 'worst'],
 }

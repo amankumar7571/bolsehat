@@ -13,10 +13,10 @@
 // ctx carries what the mode needs: meds, pendingConfirm (a yes/no
 // is expected), pendingSymptom, awaitingAnswer, pendingCheckin.
 
-import { parseSymptom, parseYesNo, parseTimeFromSpeech, extractMedName, findMedBySpeech, isStopCommand, SYMPTOMS, normalizeText, normalizeMedName } from './parseHindi.js'
-import { parseSymptomEn, parseYesNoEn, parseTimeEn, extractMedNameEn, SYMPTOMS_EN, normalizeEn } from './parseEnglish.js'
+import { parseSymptom, parseYesNo, parseTimeFromSpeech, extractMedName, findMedBySpeech, isStopCommand, SYMPTOMS, normalizeText, normalizeMedName, MOOD_WORDS_HI } from './parseHindi.js'
+import { parseSymptomEn, parseYesNoEn, parseTimeEn, extractMedNameEn, SYMPTOMS_EN, normalizeEn, MOOD_WORDS_EN } from './parseEnglish.js'
 import { resolveCheckin } from './checkin.js'
-import { parseWithFallback, wordSimilarity } from './parseShared.js'
+import { parseWithFallback, wordSimilarity, levenshtein } from './parseShared.js'
 
 function parseYesNoFor(text, lang) {
   // One shared primary-then-fallback chain (parseShared.js) instead of
@@ -105,7 +105,6 @@ export function pickBestAlternative(alternatives, mode, lang, ctx = {}) {
   // the stop was lost and the symptom flow ran instead).
   const stop = items.find((x) => isStopCommand(x.text))
   if (stop) return stop.text
-  if (items.length === 1) return items[0].text
   const score = SCORERS[mode] || null
   if (!score) return items[0].text
   // Exact scoring first; on a tie the higher-confidence hypothesis
@@ -133,20 +132,33 @@ export function pickBestAlternative(alternatives, mode, lang, ctx = {}) {
       fuzzyBest = item; fuzzyBestScore = f
     }
   }
-  return fuzzyBest ? fuzzyBest.text : items[0].text
+  if (!fuzzyBest) return items[0].text
+  // Fix pass 13: rewrite the stuttered tokens to the candidate words
+  // they resemble ("bbukhar"→"bukhar", "bps"→"bp") so the downstream
+  // exact parsers hear the intended word. The single-alternative case
+  // used to return before this point, so a lone stuttered transcript
+  // never got the rescue at all. The flows still confirm before
+  // acting, so a wrong rescue is caught by "no".
+  return fuzzyRewrite(fuzzyBest.text, lang, ctx, mode)
 }
 
-// --- Fuzzy matching (fix pass 12): confidence-aware second chance ---
-// Short tokens (< 4 chars) are skipped — "le", "hai", "bp" would match
-// everything. Threshold 0.75: "bbukhar"~"bukhar" is 0.86, "fevar"~
-// "fever" is 0.80, "diareah"~"diarrhea" is 0.75; unrelated words sit
-// well below (checked by the tests, not by gut feel).
+// --- Fuzzy matching (fix pass 12) + single-alternative rescue (fix pass 13) ---
+// Short tokens (< 4 chars) used to be skipped entirely — "gas"/"bp"
+// could never fuzzy-match. Threshold 0.75: "bbukhar"~"bukhar" is 0.86,
+// "fevar"~"fever" is 0.80, "diareah"~"diarrhea" is 0.75; unrelated
+// words sit well below (checked by the tests, not by gut feel).
+// A 3-letter token may only match a 2–3-letter candidate at edit
+// distance ≤ 1 ("bps"→"bp", "bap"→"bp"); a 2-letter token is never
+// rewritten — "be" would otherwise rewrite to "bp". Cross-script
+// fuzzy is dead (Devanagari vs Roman similarity ≈ 0) — both scripts
+// are listed as candidates instead of transliterating.
 const FUZZY_MIN_LEN = 4
 const FUZZY_THRESHOLD = 0.75
+const SHORT_CANDIDATES = new Set(['gas', 'bp'])
 
 function tokensOf(text, lang) {
   const norm = lang === 'en' ? normalizeEn(text) : normalizeText(text)
-  return norm.split(/[^\p{L}\p{M}\p{N}]+/u).filter((w) => w.length >= FUZZY_MIN_LEN)
+  return norm.split(/[^\p{L}\p{M}\p{N}]+/u).filter((w) => w.length >= 3)
 }
 
 function medTokens(meds) {
@@ -159,6 +171,10 @@ function medTokens(meds) {
   return out
 }
 
+// Period words for add-medicine fuzzy candidates: a stuttered time
+// word ("mornig") rewrites to the real one, so the time parses.
+const PERIOD_WORDS = ['morning', 'afternoon', 'evening', 'night', 'सुबह', 'दोपहर', 'शाम', 'रात', 'subah', 'subha', 'dopahar', 'dopehar', 'shaam', 'sham', 'raat']
+
 function candidateWords(mode, lang, ctx) {
   if (mode === 'symptom' || mode === 'remaining') {
     const list = lang === 'en' ? SYMPTOMS_EN : SYMPTOMS
@@ -167,10 +183,46 @@ function candidateWords(mode, lang, ctx) {
       for (const w of s.words) words.push(...w.toLowerCase().split(/\s+/))
     }
     if (mode === 'remaining') words.push(...medTokens(ctx.meds))
-    return words.filter((w) => w.length >= FUZZY_MIN_LEN)
+    return words.filter((w) => w.length >= FUZZY_MIN_LEN || SHORT_CANDIDATES.has(w))
   }
   if (mode === 'dose') return medTokens(ctx.meds)
+  if (mode === 'checkin') {
+    // Mood words: a stuttered "acchha" still reads as a good day.
+    const list = lang === 'en' ? MOOD_WORDS_EN : MOOD_WORDS_HI
+    const words = []
+    for (const arr of Object.values(list)) {
+      for (const w of arr) words.push(...w.toLowerCase().split(/\s+/))
+    }
+    return words.filter((w) => w.length >= FUZZY_MIN_LEN || SHORT_CANDIDATES.has(w))
+  }
+  if (mode === 'addmed') {
+    // A stuttered existing medicine name ("vitmin") rewrites to the
+    // real one, so add-medicine recognises it instead of adding a
+    // misspelled duplicate.
+    const words = [...medTokens(ctx.meds), ...PERIOD_WORDS]
+    return words.filter((w) => w.length >= FUZZY_MIN_LEN || SHORT_CANDIDATES.has(w))
+  }
   return []
+}
+
+/** Best fuzzy match for one token, or null. Returns { word, sim }. */
+function bestMatchForToken(word, cands) {
+  const w = word.toLowerCase()
+  let best = null
+  let bestSim = 0
+  for (const c of cands) {
+    const cl = c.toLowerCase()
+    if (w.length >= FUZZY_MIN_LEN) {
+      const sim = wordSimilarity(w, cl)
+      if (sim >= FUZZY_THRESHOLD && sim > bestSim) { best = cl; bestSim = sim }
+    } else if (w.length === 3 && cl.length >= 2 && cl.length <= 3 && SHORT_CANDIDATES.has(cl)) {
+      // Short medical words: one edit is enough ("bps"→"bp"). The
+      // candidate set is closed, so the worst case is "gap"→"gas" —
+      // and confirm-before-act still catches a wrong rescue.
+      if (levenshtein(w, cl) <= 1 && bestSim < 0.8) { best = cl; bestSim = 0.8 }
+    }
+  }
+  return best ? { word: best, sim: bestSim } : null
 }
 
 /** Best word-similarity between any transcript token and any candidate word, or 0. */
@@ -179,10 +231,47 @@ export function fuzzyScore(text, lang, ctx = {}, mode = 'symptom') {
   if (cands.length === 0) return 0
   let best = 0
   for (const tok of tokensOf(text, lang)) {
-    for (const c of cands) {
-      const sim = wordSimilarity(tok, c)
-      if (sim > best) best = sim
+    const m = bestMatchForToken(tok, cands)
+    if (m && m.sim > best) best = m.sim
+  }
+  return best
+}
+
+/**
+ * Rewrite stuttered tokens to the candidate words they resemble
+ * ("bbukhar"→"bukhar", "bps"→"bp") so the downstream exact parsers
+ * hear the intended word. Tokens with no match are left untouched.
+ */
+export function fuzzyRewrite(text, lang, ctx = {}, mode = 'symptom') {
+  const cands = candidateWords(mode, lang, ctx)
+  if (cands.length === 0) return text
+  return String(text).replace(/[\p{L}\p{M}\p{N}]+/gu, (word) => {
+    const m = bestMatchForToken(word, cands)
+    return m ? m.word : word
+  })
+}
+
+/**
+ * Fuzzy-correct an extracted medicine name against the existing list
+ * ("vitmin" → the Vitamin tablet). Returns the matched medicine entry
+ * (with its id), or null when nothing is close. Only used in the
+ * add-medicine flow, after the exact findMed misses — the exact
+ * dedupe in addMed compares stored names, so without this a stuttered
+ * name is saved as a misspelled duplicate. The caller resolves the
+ * stored name from the id; the confirm step reads the corrected name
+ * back, so a wrong rescue is caught by "no".
+ */
+export function fuzzyMatchMedName(name, meds) {
+  const tokens = String(name || '').toLowerCase().split(/\s+/).filter((w) => w.length >= 3)
+  if (tokens.length === 0 || !meds || meds.length === 0) return null
+  const cands = medTokens(meds)
+  if (cands.length === 0) return null
+  for (const tok of tokens) {
+    const m = bestMatchForToken(tok, cands)
+    if (m) {
+      const hit = meds.find((med) => medTokens([med]).includes(m.word))
+      if (hit) return hit
     }
   }
-  return best >= FUZZY_THRESHOLD ? best : 0
+  return null
 }

@@ -63,7 +63,7 @@ export const SYMPTOMS = [
   { key: 'bukhaar', label: 'बुखार', words: ['बुखार', 'बुख़ार', 'bukhaar', 'bukhar', 'fever', 'ताप', 'बुखार है'] },
   { key: 'khaansi', label: 'खाँसी', words: ['खाँसी', 'खांसी', 'खासी', 'khaansi', 'khansi', 'khaasi', 'khasi', 'cough', 'खाँस'] },
   { key: 'sardi', label: 'सर्दी / जुकाम', words: ['सर्दी', 'जुकाम', 'sardi', 'jukam', 'jukaam', 'cold', 'जुकाम है'] },
-  { key: 'sir-dard', label: 'सिर दर्द', words: ['सिर दर्द', 'सर दर्द', 'सिर में दर्द', 'माथा', 'कपार दर्द', 'sir dard', 'sir me dard', 'sir mein dard', 'sar dard', 'sar me dard', 'kapar dard', 'headache', 'सरदर्द', 'सिरदर्द', 'sirdard'] },
+  { key: 'sir-dard', label: 'सिर दर्द', words: ['सिर दर्द', 'सर दर्द', 'सिर में दर्द', 'माथा', 'कपार दर्द', 'sir dard', 'sir me dard', 'sir mein dard', 'sar dard', 'sar me dard', 'kapar dard', 'matha dard', 'matha me dard', 'matha mein dard', 'matha', 'headache', 'सरदर्द', 'सिरदर्द', 'sirdard'] },
   { key: 'pet-dard', label: 'पेट दर्द', words: ['पेट दर्द', 'पेट में दर्द', 'pet dard', 'pet me dard', 'pet mein dard', 'stomach pain', 'stomach ache', 'पेटदर्द', 'petdard'] },
   { key: 'seene-dard', label: 'सीने में दर्द', words: ['सीने में दर्द', 'छाती में दर्द', 'seene me dard', 'seene mein dard', 'chhati me dard', 'chest pain', 'सीनेदर्द', 'seenedard'] },
   { key: 'saans', label: 'साँस लेने में तकलीफ', words: ['साँस लेने', 'सांस लेने', 'साँस', 'सांस', 'घुटन', 'सांस फूल', 'saans', 'sans', 'breathlessness', 'difficulty breathing', 'shortness of breath'] },
@@ -71,10 +71,10 @@ export const SYMPTOMS = [
   { key: 'ulti', label: 'उल्टी', words: ['उल्टी', 'उलटी', 'मतली', 'उल्टी आ', 'ulti', 'vomiting', 'vomit'] },
   { key: 'dast', label: 'दस्त', words: ['दस्त', 'पतला दस्त', 'dast', 'diarrhoea', 'diarrhea', 'loose motion'] },
   { key: 'thakan', label: 'थकान / कमजोरी', words: ['थकान', 'कमजोरी', 'थका', 'थकावट', 'thakan', 'kamzori', 'kamjori', 'weakness', 'tired', 'fatigue'] },
-  { key: 'dard', label: 'दर्द', words: ['दर्द', 'दुख', 'dard', 'body pain', 'body ache'] },
+  { key: 'dard', label: 'दर्द', words: ['दर्द', 'दुख', 'dard', 'body pain', 'body ache', 'गर्दन दर्द', 'गर्दन में दर्द', 'gardan dard', 'gardan me dard', 'gardan mein dard'] },
   { key: 'gale', label: 'गले में दर्द', words: ['गले में दर्द', 'gale me dard', 'gale mein dard', 'sore throat'] },
   { key: 'bhukh', label: 'भूख नहीं लगना', words: ['भूख नहीं लगना', 'भूख नहीं लग रही', 'भूख नहीं लगती', 'भूख नहीं', 'भूख कम लगती है', 'भूख कम', 'bhukh nahi', 'bhookh nahi lag rahi', 'bhukh kam', 'loss of appetite'] },
-  { key: 'ghutne-dard', label: 'घुटने / जोड़ों का दर्द', words: ['घुटने', 'घुटना', 'जोड़ों', 'घुटनों में दर्द', 'ghutne me dard', 'ghutno me dard', 'knee pain', 'joint pain'] },
+  { key: 'ghutne-dard', label: 'घुटने / जोड़ों का दर्द', words: ['घुटने', 'घुटना', 'जोड़ों', 'घुटनों में दर्द', 'ghutne me dard', 'ghutno me dard', 'knee pain', 'joint pain', 'pair dard', 'pair me dard', 'pair mein dard', 'पैर दर्द', 'पैर में दर्द'] },
   { key: 'kamar-dard', label: 'कमर दर्द', words: ['कमर दर्द', 'कमर में दर्द', 'kamar dard', 'kamar me dard', 'back pain', 'कमरदर्द', 'kamardard'] },
   { key: 'soojan', label: 'सूजन', words: ['सूजन', 'सूजा', 'soojan', 'swelling'] },
   { key: 'sunnapan', label: 'सुन्नपन', words: ['सुन्नपन', 'सुन्न', 'sunnapan', 'numbness'] },
@@ -203,6 +203,7 @@ const ROMAN_TIME = {
   raat: 'रात', subah: 'सुबह', subha: 'सुबह', shaam: 'शाम', sham: 'शाम', dopehar: 'दोपहर', dopahar: 'दोपहर',
   baje: 'बजे', bajey: 'बजे', bajkar: 'बजकर', minute: 'मिनट', minutes: 'मिनट',
   saade: 'साढ़े', sade: 'साढ़े', sadhe: 'साढ़े', sava: 'सवा', paune: 'पौने',
+  dedh: 'डेढ़', aadha: 'आधा', aadhe: 'आधे',
   ek: 'एक', do: 'दो', teen: 'तीन', chaar: 'चार', char: 'चार',
   paanch: 'पाँच', panch: 'पाँच', chhah: 'छह', chhe: 'छह',
   saat: 'सात', aath: 'आठ', nau: 'नौ', dus: 'दस', das: 'दस',
@@ -270,6 +271,16 @@ export function parseTimeFromSpeech(text) {
     if (h > 23 || mi > 59) return null
     h = applyPeriod(h, t)
     return `${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}`
+  }
+  // "डेढ़ बजे" = 1:30 — "dedh" is one-and-a-half, not half-past a
+  // named hour, so it stands alone with no number after it. The
+  // period still shifts it ("रात डेढ़ बजे" = 13:30, by the same
+  // convention as "रात 1 बजे"). "आधा" alone is a duration ("आधा
+  // घंटा" = half an hour), not a clock time, so it has no branch.
+  const dedh = t.match(/(?:^|[^\p{L}\p{M}\p{N}])डेढ़\s*बजे(?![\p{L}\p{M}\p{N}])/u)
+  if (dedh) {
+    const h = applyPeriod(1, t)
+    return `${String(h).padStart(2, '0')}:30`
   }
   // "साढ़े नौ" = 9:30, "सवा नौ" = 9:15, "पौने दस" = 9:45
   const frac = t.match(new RegExp(`(?:^|[^\\p{L}\\p{M}\\p{N}])(साढ़े|साढे|सवा|पौने)\\s+(${NUM_PATTERN})`, 'u'))
@@ -454,4 +465,15 @@ export const MOOD_ACK = {
   accha: 'बहुत बढ़िया! आज अच्छा रहा — ऐसे ही स्वस्थ रहिए।',
   theek: 'ठीक है — आराम कीजिए, पानी पीजिए। कल फिर बताइएगा।',
   kharab: 'अफ़सोस है — आराम कीजिए, और तबीयत ज़्यादा खराब लगे तो तुरंत परिवार को बताइए।',
+}
+
+// Mood words for fuzzy matching (alternatives.js): single words that
+// signal a mood, so a stuttered "acchha" still reads as a good day.
+// Kept beside parseMood — if a word is added to a mood branch there,
+// add it here too. Cross-script fuzzy is dead (Devanagari vs Roman
+// similarity ≈ 0), so both scripts are listed.
+export const MOOD_WORDS_HI = {
+  accha: ['अच्छा', 'बढ़िया', 'achha', 'accha', 'badhiya'],
+  theek: ['ठीक', 'theek'],
+  kharab: ['खराब', 'बुरा', 'kharab', 'bura'],
 }
