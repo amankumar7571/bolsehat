@@ -189,7 +189,9 @@ test('bare words no longer invert meaning or fire a red flag', () => {
   assert.equal(parseSymptom('मेरा गला सूख रहा है').symptoms.length, 0)
   assert.equal(parseSymptom('पेट फूला हुआ है').symptoms.length, 0)
   assert.equal(parseSymptom('कमर में अकड़न है').symptoms.length, 0)
-  assert.equal(parseSymptom('मुझे बार-बार पेशाब आ रहा है').symptoms.length, 0)
+  // Frequent urination IS a symptom now (fix pass 12): "बार-बार पेशाब"
+  // used to match nothing because the list had no such entry.
+  assert.ok(parseSymptom('मुझे बार-बार पेशाब आ रहा है').symptoms.some((s) => s.key === 'peshab-baar'))
   // The real phrases still match.
   assert.ok(parseSymptom('मुझे भूख नहीं लग रही').symptoms.some((s) => s.key === 'bhukh'))
   assert.ok(parseSymptom('सीने में दर्द है').symptoms.some((s) => s.key === 'seene-dard'))

@@ -12,7 +12,7 @@ import {
 import { SYMPTOMS } from '../src/lib/parseHindi.js'
 
 test('English symptoms use the same 30 keys as Hindi', () => {
-  assert.equal(SYMPTOMS_EN.length, 30)
+  assert.equal(SYMPTOMS_EN.length, 35)
   assert.deepEqual(
     SYMPTOMS_EN.map((s) => s.key),
     SYMPTOMS.map((s) => s.key),

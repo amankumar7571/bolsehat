@@ -59,7 +59,7 @@ test('English since: day before yesterday wins over yesterday', () => {
   assert.equal(parseSymptomEn('cough for a week').since, 'for 1 week')
 })
 
-// --- Item 23: symptom gaps closed in both languages (30 keys). ---
+// --- Item 23: symptom gaps closed in both languages (35 keys). ---
 test('gas/acidity, have-cold, reduced appetite/sleep parse in both languages', () => {
   assert.deepEqual(parseSymptom('मुझे गैस है').symptoms.map((s) => s.key), ['gas'])
   assert.deepEqual(parseSymptomEn('i have acidity').symptoms.map((s) => s.key), ['gas'])
