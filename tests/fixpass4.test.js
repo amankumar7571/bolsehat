@@ -85,13 +85,16 @@ test('doseChoiceShowAll exists in both languages and is not the alerts label', (
 })
 
 // --- Item 4 (J4): hard mic error speaks the tap-mic cue. ---
+// (Fix pass 5: the error is spoken from the stale listen closure, so it
+// renders through Ls() — the CURRENT language — not L(), which would
+// speak the tap-time language after a mid-loop toggle.)
 test('hard mic errors append the tap-mic cue to the spoken error', () => {
   assert.ok(
-    appSource.includes("say(`${L('micDenied')} ${L('tapMicAgain')}`)"),
+    appSource.includes("say(`${Ls('micDenied')} ${Ls('tapMicAgain')}`)"),
     'not-allowed must speak micDenied + tapMicAgain',
   )
   assert.ok(
-    appSource.includes("say(`${L('micMissing')} ${L('tapMicAgain')}`)"),
+    appSource.includes("say(`${Ls('micMissing')} ${Ls('tapMicAgain')}`)"),
     'audio-capture must speak micMissing + tapMicAgain',
   )
 })
