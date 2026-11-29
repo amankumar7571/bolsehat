@@ -140,7 +140,7 @@ export default function App() {
   const [newMedName, setNewMedName] = useState('')
   const [newMedTime, setNewMedTime] = useState('') // empty on purpose: never a silent 08:00 default
   const [copied, setCopied] = useState(false)
-  const [lastLogged, setLastLogged] = useState(null) // { medId, time } — for undo
+  const [lastLogged, setLastLogged] = useState(null) // { medId, time, dayKey } — for undo
   const [awaitingDoseChoice, setAwaitingDoseChoice] = useState(false)
   const [showAllDoseChoice, setShowAllDoseChoice] = useState(false) // dose-choice list shows 5 + "show all"
   const [voiceFails, setVoiceFails] = useState(0)
@@ -206,6 +206,12 @@ export default function App() {
   const convRef = useRef(null)
   const handlersRef = useRef(null)
   const lastSavedRef = useRef({})
+  // Last value OBJECT per key, by reference (fix pass 12): the persist
+  // effect runs on every state change, and saveKey used to
+  // JSON.stringify all 9 values on every run just to learn nothing
+  // changed. A referentially-identical value cannot have changed, so
+  // the stringify is skipped entirely for it.
+  const lastValueRef = useRef({})
 
   // Language helpers (all user-facing text goes through t()).
   const L = (key, vars) => t(lang, key, vars)
@@ -280,10 +286,14 @@ export default function App() {
   // Direct pre-saves in writeDose/addMed/recordCheckin go through here
   // too, so the persist effect below then skips the already-saved key.
   function saveKey(key, value) {
+    // Referential shortcut (fix pass 12): the same object reference
+    // cannot have changed (React state is immutable — a change is a
+    // new object), so skip the stringify entirely for it.
+    if (lastValueRef.current[key] === value) return true
     const json = JSON.stringify(value)
-    if (lastSavedRef.current[key] === json) return true
+    if (lastSavedRef.current[key] === json) { lastValueRef.current[key] = value; return true }
     const ok = saveJSON(key, value)
-    if (ok) lastSavedRef.current[key] = json
+    if (ok) { lastSavedRef.current[key] = json; lastValueRef.current[key] = value }
     return ok
   }
 
@@ -307,6 +317,7 @@ export default function App() {
     }
     for (const k of corruptKeys) {
       if (!(k in lastSavedRef.current)) lastSavedRef.current[k] = JSON.stringify(currentByKey[k])
+      if (!(k in lastValueRef.current)) lastValueRef.current[k] = currentByKey[k]
     }
     // Evaluated as an array so one failed save cannot short-circuit the rest.
     const results = [
@@ -885,7 +896,10 @@ export default function App() {
         if (!res || !res.isFinal) break
         const alternatives = []
         for (let j = 0; j < res.length; j++) {
-          if (res[j] && typeof res[j].transcript === 'string') alternatives.push(res[j].transcript)
+          // Confidence rides along (fix pass 12): the scorer uses it
+          // to break exact-score ties and fuzzy ties — Chrome reports
+          // it per alternative, and it used to be thrown away here.
+          if (res[j] && typeof res[j].transcript === 'string') alternatives.push({ transcript: res[j].transcript, confidence: res[j].confidence })
         }
         const pick = pickBestAlternative(alternatives, mode, recogLang, ctx)
         if (pick) finalParts.push(pick)
@@ -1062,29 +1076,32 @@ export default function App() {
     }
     logRef.current = next
     setLog((prev) => ({ ...prev, [dayKey]: { ...(prev[dayKey] || {}), [med.id]: entry } }))
-    const logged = { medId: med.id, time }
+    const logged = { medId: med.id, time, dayKey }
     setLastLogged(logged)
     lastLoggedRef.current = logged
     return time
   }
 
   // Shared dose-removal for both undos (last-dose and per-dose): delete
-  // the entry for today, save, and update state. Returns true on save.
-  // Same fresh-date rule as writeDose, so an undo always targets the
-  // day the dose was written under. Same ref-mirror rule: an undo
-  // racing a just-written dose must see that dose in the base log.
-  function removeDoseFromLog(medId) {
-    const dayKey = todayKey(new Date())
+  // the entry for today, save, and update state. Returns true only when
+  // an entry was actually removed AND saved (fix pass 12): the old
+  // version returned true whenever the save succeeded, so an undo
+  // after a midnight rollover reported "undone" while yesterday's
+  // dose stayed logged. The dayKey param lets undoLastDose target the
+  // day the dose was written under, not just today.
+  function removeDoseFromLog(medId, dayKey) {
+    const key = dayKey || todayKey(new Date())
     const base = logRef.current || log
-    const day = { ...(base[dayKey] || {}) }
+    const day = { ...(base[key] || {}) }
+    if (!(medId in day)) return false
     delete day[medId]
-    const next = { ...base, [dayKey]: day }
+    const next = { ...base, [key]: day }
     if (!saveKey(KEYS.log, next)) return false
     logRef.current = next
     setLog((prev) => {
-      const d = { ...(prev[dayKey] || {}) }
+      const d = { ...(prev[key] || {}) }
       delete d[medId]
-      return { ...prev, [dayKey]: d }
+      return { ...prev, [key]: d }
     })
     return true
   }
@@ -1094,7 +1111,7 @@ export default function App() {
     // have re-rendered yet, and the stale state would undo nothing.
     const last = lastLoggedRef.current || lastLogged
     if (!last) return
-    if (removeDoseFromLog(last.medId)) {
+    if (removeDoseFromLog(last.medId, last.dayKey)) {
       setLastLogged(null)
       lastLoggedRef.current = null
       say(L('undoDone'))
@@ -1655,7 +1672,10 @@ export default function App() {
     }
     setCheckins(next)
     if (mood === 'kharab') {
-      createAlert('checkin-kharab', L('checkinKharabAlert', { date: fmtDate(new Date()) }), { key: 'checkinKharabAlert', vars: { date: key } })
+      // Fresh date, not the 30 s tick `key`: the stored vars re-render
+      // the alert text in the active language, so a stale tick date
+      // would relabel a 00:05 check-in as yesterday.
+      createAlert('checkin-kharab', L('checkinKharabAlert', { date: fmtDate(new Date()) }), { key: 'checkinKharabAlert', vars: { date: fmtDate(new Date()) } })
     }
     sayAndEnd(moodAckFor(lang, mood))
   }
@@ -1972,7 +1992,8 @@ export default function App() {
   // Move keyboard focus to a newly appeared confirm/question box so a
   // screen-reader user lands on it (the boxes carry role="alertdialog").
   useEffect(() => {
-    const target = pendingSymptom || symptomQuestion ? 'symptom'
+    const target = shareConfirm ? 'share'
+      : pendingSymptom || symptomQuestion ? 'symptom'
       : pendingDose || pendingTapDose ? 'dose'
       : pendingHelp ? 'help'
       : pendingMed ? 'addmed'
@@ -1985,7 +2006,7 @@ export default function App() {
     if (!target) return
     const el = document.querySelector(`[data-confirm="${target}"]`)
     if (el) el.focus()
-  }, [pendingSymptom, symptomQuestion, pendingDose, pendingTapDose, pendingHelp, pendingMed, pendingCheckin, pendingDelete, pendingClearLog, pendingWipe, pendingWipe2, notifExplain])
+  }, [shareConfirm, pendingSymptom, symptomQuestion, pendingDose, pendingTapDose, pendingHelp, pendingMed, pendingCheckin, pendingDelete, pendingClearLog, pendingWipe, pendingWipe2, notifExplain])
 
   const micLabel = (mode, label) => (listening === mode ? L('listeningMic') : label)
   const hasSeedMeds = meds.some((m) => isSeedMedId(m.id))
