@@ -24,6 +24,13 @@ export const SPECIFIC_PAIN_KEYS = ['sir-dard', 'pet-dard', 'seene-dard', 'gale',
 export const RED_FLAGS = ['seene-dard', 'saans', 'behosh', 'bp-sugar']
 
 /**
+ * Words that name a medicine in general (not one specific medicine) —
+ * one list for the question layer and the parsers, so "did I take my
+ * medicine today" is a list question, not an unknown one.
+ */
+export const MED_WORDS = ['medicine', 'medicines', 'dawai', 'dawa', 'dawaiyaan', 'dawaiyan', 'tablet', 'tablets', 'goli', 'goliyan', 'goliyaan']
+
+/**
  * Default hour for a bare part of the day (no clock time given):
  * morning 08:00, afternoon 14:00, evening 20:00, night 21:00. The
  * default is never saved silently — the add-medicine confirm step

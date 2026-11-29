@@ -19,13 +19,12 @@
 // helpful line naming what the app CAN answer (qNotUnderstood)
 // instead of looping or repeating a question.
 
-import { hasWord, normalizeText, findMedBySpeech, parseSymptom, parseTimeFromSpeech } from './parseHindi.js'
+import { hasWord, hasAnyWord, normalizeText, findMedBySpeech, parseSymptom, parseTimeFromSpeech } from './parseHindi.js'
 import { parseSymptomEn, parseTimeEn } from './parseEnglish.js'
 import { medDisplayName, formatTimeFor } from './i18n.js'
-import { escapeRegExp } from './parseShared.js'
+import { escapeRegExp, MED_WORDS } from './parseShared.js'
 
 const QUESTION_WORDS = ['what', 'when', 'how', 'did', 'which', 'kya', 'kab', 'kitni', 'kitne', 'kaun', 'kaunsi', 'kaun si']
-const MED_WORDS = ['medicine', 'medicines', 'dawai', 'dawa', 'dawaiyaan', 'dawaiyan', 'tablet', 'tablets', 'goli', 'goliyan', 'goliyaan']
 const DOSE_WORDS = ['dose', 'dawa', 'dawai', 'medicine', 'tablet', 'goli']
 const TAKE_WORDS = ['take', 'took', 'taken', 'liya', 'li', 'lena', 'lene', 'kha', 'khayi', 'pee', 'pi']
 
@@ -35,11 +34,9 @@ const REMAINING_WORDS = ['bacha', 'bache', 'baaki', 'baki', 'बचा', 'बच
 
 // Words after "my" / "meri" that name no specific medicine — "did I
 // take my medicine today" is a list question, not an unknown one.
-const UNKNOWN_SKIP = ['medicine', 'medicines', 'tablet', 'tablets', 'dawai', 'dawa', 'dawaiyaan', 'dawaiyan', 'goli', 'dose', 'doses', 'next', 'morning', 'evening', 'afternoon', 'night', 'subah', 'shaam', 'sham', 'raat', 'dopehar']
-
-function hasAny(t, words) {
-  return words.some((w) => hasWord(t, w))
-}
+// Derived from the shared MED_WORDS plus the time words, so the
+// medicine list is kept in exactly one place (parseShared.js).
+const UNKNOWN_SKIP = [...MED_WORDS, 'dose', 'doses', 'next', 'morning', 'evening', 'afternoon', 'night', 'subah', 'shaam', 'sham', 'raat', 'dopehar']
 
 /** Index of a whole-word (or phrase) match, or -1. Used for word order. */
 function wordIndex(t, word) {
@@ -59,19 +56,19 @@ function firstIndex(t, words) {
 }
 
 function isHelp(t) {
-  return hasAny(t, ['help', 'madad']) || hasWord(t, 'kya kar sakte') || hasWord(t, 'what can you do')
+  return hasAnyWord(t, ['help', 'madad']) || hasWord(t, 'kya kar sakte') || hasWord(t, 'what can you do')
 }
 
 function isCount(t) {
   // A take-word means the user asks how many they TOOK, not how many
   // they have — that is the taken-today intent, checked after this.
-  return hasAny(t, ['how many', 'kitni', 'kitne']) && hasAny(t, MED_WORDS) && !hasAny(t, TAKE_WORDS)
+  return hasAnyWord(t, ['how many', 'kitni', 'kitne']) && hasAnyWord(t, MED_WORDS) && !hasAnyWord(t, TAKE_WORDS)
 }
 
 function isNextDose(t) {
   return (
-    (hasAny(t, ['next', 'agli', 'agle', 'agla']) && hasAny(t, DOSE_WORDS)) ||
-    (hasWord(t, 'kab') && hasAny(t, DOSE_WORDS))
+    (hasAnyWord(t, ['next', 'agli', 'agle', 'agla']) && hasAnyWord(t, DOSE_WORDS)) ||
+    (hasWord(t, 'kab') && hasAnyWord(t, DOSE_WORDS))
   )
 }
 
@@ -93,7 +90,7 @@ function isList(t) {
   // ("BP tablet le li kya"), not a list question — taken-today is
   // checked before this and only passes when the question word comes
   // first, so anything reaching here with a take-word is a log.
-  return hasAny(t, MED_WORDS) && hasAny(t, ['what', 'which', 'kaun', 'kaunsi', 'kaun si', 'kya', 'list', 'batao']) && !hasAny(t, TAKE_WORDS)
+  return hasAnyWord(t, MED_WORDS) && hasAnyWord(t, ['what', 'which', 'kaun', 'kaunsi', 'kaun si', 'kya', 'list', 'batao']) && !hasAnyWord(t, TAKE_WORDS)
 }
 
 function fmtTime(lang, hhmm) {
@@ -178,7 +175,7 @@ export function answerGeneralQuestion(text, lang, ctx) {
   const t = normalizeText(text)
   if (!t) return null
   // Flows win: what's-left and symptom reports never match here.
-  if (hasAny(t, REMAINING_WORDS)) return null
+  if (hasAnyWord(t, REMAINING_WORDS)) return null
   if (parseSymptom(text).symptoms.length > 0 || parseSymptomEn(text).symptoms.length > 0) return null
   // Bare "help" / "madad" is a question even without a question word.
   if (isHelp(t)) return { key: 'qHelp', vars: {} }
@@ -199,7 +196,7 @@ export function answerGeneralQuestion(text, lang, ctx) {
   if (
     parseTimeFromSpeech(text) !== null ||
     parseTimeEn(text) !== null ||
-    hasAny(t, TAKE_WORDS) ||
+    hasAnyWord(t, TAKE_WORDS) ||
     findNamedMed(text, medicines, lang)
   ) {
     return null
