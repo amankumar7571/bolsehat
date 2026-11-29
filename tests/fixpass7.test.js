@@ -213,16 +213,20 @@ test('general questions: flow inputs still reach their own handlers (precedence)
 })
 
 test('general questions: wired before the flow handlers in the main speech handler', () => {
-  const start = appSource.indexOf('recog.onresult')
-  const end = appSource.indexOf('recog.onerror', start)
-  assert.ok(start !== -1 && end !== -1, 'the onresult handler must exist')
+  // Fix pass 8 moved acceptance into finalize() (quiet-grace): the
+  // general-question check still runs before the flow handler, inside
+  // finalize, which onresult drives via the grace timer.
+  const start = appSource.indexOf('const finalize = () => {')
+  const end = appSource.indexOf('recog.onresult', start)
+  assert.ok(start !== -1 && end !== -1, 'finalize must exist before onresult')
   const body = appSource.slice(start, end)
-  assert.ok(body.includes('handleGeneralQuestion(best)'), 'onresult must check the general-question handler')
+  assert.ok(body.includes('handleGeneralQuestion(full)'), 'finalize must check the general-question handler')
   assert.ok(
-    body.indexOf('handleGeneralQuestion(best)') < body.indexOf('onResult(best)'),
+    body.indexOf('handleGeneralQuestion(full)') < body.indexOf('onResult(full)'),
     'the general check must run before the flow-specific handler',
   )
   assert.ok(appSource.includes('answerGeneralQuestion(text, langRef.current'), 'the check must use the current language')
+  assert.ok(appSource.includes('setTimeout(finalize, GRACE_MS)'), 'onresult must drive finalize through the grace timer')
   for (const key of ['qListMeds', 'qListMedsEmpty', 'qNextDose', 'qNextDoseTomorrow', 'qTakenToday', 'qTakenTodayNone', 'qTakenYes', 'qTakenNo', 'qTakenUnknown', 'qCount', 'qTimeNow', 'qHelp', 'qNotUnderstood']) {
     assert.ok(STRINGS.hi[key] && STRINGS.en[key], `${key} must exist in both languages`)
   }
