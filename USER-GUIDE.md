@@ -111,7 +111,7 @@ These are saved on your device (localStorage). You can add your own medicines by
 
 - A **red-flag symptom** (confirmed by you), a **खराब** evening check-in, a dose that is still not taken **15 minutes after its time**, or tapping **"मदद चाहिए"** (it asks "सच में मदद चाहिए?" first — only "हाँ" creates the alert) creates an alert in the app.
 - **Nothing is sent automatically.** Tap **"📤 परिवार को बताइए"** to share it (share sheet, or copy → paste in WhatsApp to family). Copy means copied, not sent — paste it in WhatsApp to actually send it. This is **not SMS or a phone call**.
-- After family replies, tap **"✅ देखा गया"** — the alert is marked acknowledged in the app, together with the time it was acknowledged (shown as, e.g., "✅ इस डिवाइस पर देखा गया — दोपहर 2:35 बजे"). This tap happens on this device — it records that someone holding the phone marked it seen, not a remote read receipt from a family member elsewhere.
+- After family replies, tap **"✅ इस डिवाइस पर देखा गया"** — the alert is marked acknowledged in the app, together with the time it was acknowledged (shown as, e.g., "✅ इस डिवाइस पर देखा गया — दोपहर 2:35 बजे"). This tap happens on this device — it records that someone holding the phone marked it seen, not a remote read receipt from a family member elsewhere.
 
 ## 7. Reminders / याद दिलाना
 

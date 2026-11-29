@@ -98,7 +98,7 @@
 | **Aman does** | Tap the mic **once** and say: **"मुझे सीने में दर्द है"** |
 | **App does** | Red-flag warning appears on screen: **"🚨 कृपया तुरंत परिवार को सूचित करें!"** App asks for confirmation of the symptom — say **"हाँ, सही है"** (no tap; the app is already listening). A family alert now appears in the alert panel. |
 | **Aman says** | "कुछ भी अपने आप नहीं भेजा जाता — मैं खुद भेजता हूँ।" |
-| **Aman does** | Scroll to the alert panel, tap **📤 परिवार को बताइए**. Share sheet opens (or Copy fallback — same as Shot 4). Then tap **✅ देखा गया**. |
+| **Aman does** | Scroll to the alert panel, tap **📤 परिवार को बताइए**. Share sheet opens (or Copy fallback — same as Shot 4). Then tap **✅ इस डिवाइस पर देखा गया**. |
 | **On screen** | Alert status changes to **"✅ इस डिवाइस पर देखा गया — [समय]"** with the acknowledgement time stamped next to it. Hold this on screen for ~4 seconds. |
 | **Time** | 32 s (symptom + confirm ~12 s · alert panel + share ~12 s · acknowledge + hold ~8 s) |
 
@@ -165,7 +165,7 @@ Buffer: 8 seconds under the 3-minute limit. If any shot runs long, trim the hold
 
 ## Video description (paste under the video)
 
-- Try it live: https://bolsehat.netlify.app/ (Chrome, online, nothing to install)
+- Try it live: https://bolsehat.vercel.app/ (Chrome, online, nothing to install)
 - Voice works in Chrome/Edge online; buttons and typing always work as a fallback.
 - Tap the mic once — the app keeps listening after each reply until you tap Stop.
 
