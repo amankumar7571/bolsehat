@@ -1,5 +1,5 @@
 // ---------- Shared helpers for the Hindi + English parsers ----------
-// The two parsers are mirrors (the same 29 symptom keys); the helpers
+// The two parsers are mirrors (the same 30 symptom keys); the helpers
 // they share live here so a fix lands in both languages at once. The
 // language-specific skeletons (hasWord/hasWordEn word boundaries,
 // parseSeverity/parseSymptom word lists) stay in their own files —
@@ -8,6 +8,24 @@
 /** Escape a string for use inside a RegExp. */
 export function escapeRegExp(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/**
+ * Specific pain symptoms whose presence suppresses the generic
+ * "दर्द" / "body pain" — one list for both parsers (was byte-identical
+ * in parseHindi.js and parseEnglish.js).
+ */
+export const SPECIFIC_PAIN_KEYS = ['sir-dard', 'pet-dard', 'seene-dard', 'gale', 'ghutne-dard', 'kamar-dard', 'kaan-aankh']
+
+/**
+ * Parse with the active language first, fall back to the other one.
+ * One helper for App.jsx and checkin.js (they had three copies of the
+ * same primary-then-fallback chain for yes/no and mood).
+ */
+export function parseWithFallback(text, lang, hiFn, enFn) {
+  const primary = lang === 'en' ? enFn(text) : hiFn(text)
+  if (primary !== null && primary !== undefined) return primary
+  return lang === 'en' ? hiFn(text) : enFn(text)
 }
 
 /**

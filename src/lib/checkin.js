@@ -16,19 +16,16 @@
 
 import { parseMood, parseYesNo } from './parseHindi.js'
 import { parseMoodEn, parseYesNoEn } from './parseEnglish.js'
+import { parseWithFallback } from './parseShared.js'
 
 // Yes/no and mood fall back to the other language, exactly as App.jsx
 // does, so a stray "haan"/"yes" still answers a confirmation.
 function parseYesNoFor(text, lang) {
-  const primary = lang === 'en' ? parseYesNoEn(text) : parseYesNo(text)
-  if (primary) return primary
-  return lang === 'en' ? parseYesNo(text) : parseYesNoEn(text)
+  return parseWithFallback(text, lang, parseYesNo, parseYesNoEn)
 }
 
 function parseMoodFor(text, lang) {
-  const primary = lang === 'en' ? parseMoodEn(text) : parseMood(text)
-  if (primary) return primary
-  return lang === 'en' ? parseMood(text) : parseMoodEn(text)
+  return parseWithFallback(text, lang, parseMood, parseMoodEn)
 }
 
 export function resolveCheckin(text, lang, pendingCheckin) {

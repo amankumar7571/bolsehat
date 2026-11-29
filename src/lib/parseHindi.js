@@ -2,7 +2,7 @@
 // Single source of truth for Hindi numerals: every numeral regex in this
 // file is derived from Object.keys(HINDI_NUM) — never hand-written twice.
 
-import { escapeRegExp } from './parseShared.js'
+import { escapeRegExp, SPECIFIC_PAIN_KEYS } from './parseShared.js'
 
 export const HINDI_NUM = {
   एक: 1, दो: 2, तीन: 3, चार: 4, पाँच: 5, पांच: 5, छह: 6, सात: 7, आठ: 8, नौ: 9,
@@ -52,7 +52,7 @@ export function hasAnyWord(text, words) {
   return words.some((w) => hasWord(text, w))
 }
 
-// ---------- Symptoms: 29 entries ----------
+// ---------- Symptoms: 30 entries ----------
 // Bare-word rule (judge item 20): a bare body-part / appetite word is NOT
 // a trigger — the pain, burning or negation phrase is required, or the
 // meaning inverts ("मुझे भूख लगी है" is hunger, not loss of appetite).
@@ -73,14 +73,14 @@ export const SYMPTOMS = [
   { key: 'thakan', label: 'थकान / कमजोरी', words: ['थकान', 'कमजोरी', 'थका', 'थकावट', 'thakan', 'kamzori', 'kamjori', 'weakness', 'tired', 'fatigue'] },
   { key: 'dard', label: 'दर्द', words: ['दर्द', 'दुख', 'dard', 'body pain', 'body ache'] },
   { key: 'gale', label: 'गले में दर्द', words: ['गले में दर्द', 'gale me dard', 'gale mein dard', 'sore throat'] },
-  { key: 'bhukh', label: 'भूख नहीं लगना', words: ['भूख नहीं लगना', 'भूख नहीं लग रही', 'भूख नहीं लगती', 'भूख नहीं', 'bhukh nahi', 'bhookh nahi lag rahi', 'loss of appetite'] },
+  { key: 'bhukh', label: 'भूख नहीं लगना', words: ['भूख नहीं लगना', 'भूख नहीं लग रही', 'भूख नहीं लगती', 'भूख नहीं', 'भूख कम लगती है', 'भूख कम', 'bhukh nahi', 'bhookh nahi lag rahi', 'bhukh kam', 'loss of appetite'] },
   { key: 'ghutne-dard', label: 'घुटने / जोड़ों का दर्द', words: ['घुटने', 'घुटना', 'जोड़ों', 'घुटनों में दर्द', 'ghutne me dard', 'ghutno me dard', 'knee pain', 'joint pain'] },
   { key: 'kamar-dard', label: 'कमर दर्द', words: ['कमर दर्द', 'कमर में दर्द', 'kamar dard', 'kamar me dard', 'back pain', 'कमरदर्द', 'kamardard'] },
   { key: 'soojan', label: 'सूजन', words: ['सूजन', 'सूजा', 'soojan', 'swelling'] },
   { key: 'sunnapan', label: 'सुन्नपन', words: ['सुन्नपन', 'सुन्न', 'sunnapan', 'numbness'] },
   { key: 'kabz', label: 'कब्ज', words: ['कब्ज', 'कब्ज़', 'kabz', 'constipation'] },
   { key: 'peshab-jalan', label: 'पेशाब में जलन', words: ['पेशाब में जलन', 'peshab me jalan', 'burning urination'] },
-  { key: 'neend', label: 'नींद नहीं आना', words: ['नींद नहीं', 'नींद नहीं आ', 'neend nahi', 'neend nahi aa rahi', 'sleeplessness', 'cannot sleep'] },
+  { key: 'neend', label: 'नींद नहीं आना', words: ['नींद नहीं', 'नींद नहीं आ', 'नींद कम आती है', 'नींद कम', 'neend nahi', 'neend nahi aa rahi', 'neend kam', 'sleeplessness', 'cannot sleep'] },
   { key: 'dhadkan', label: 'धड़कन तेज होना', words: ['धड़कन', 'दिल तेज', 'दिल धड़क', 'dhadkan', 'fast heartbeat', 'palpitations'] },
   { key: 'khujli', label: 'खुजली / दाने', words: ['खुजली', 'दाने', 'खुजली हो', 'khujli', 'itching', 'rash'] },
   { key: 'kaan-aankh', label: 'कान / आँख की तकलीफ', words: ['कान में दर्द', 'आँख में दर्द', 'आंख में दर्द', 'कान में तकलीफ', 'आँख में तकलीफ', 'kaan me dard', 'aankh me dard', 'ear pain', 'eye pain'] },
@@ -89,10 +89,11 @@ export const SYMPTOMS = [
   { key: 'balgam', label: 'बलगम', words: ['बलगम', 'कफ', 'balgam', 'phlegm'] },
   { key: 'chheenk', label: 'छींक', words: ['छींक', 'छींके', 'chheenk', 'sneezing'] },
   { key: 'behosh', label: 'बेहोशी / भ्रम', words: ['बेहोश', 'होश नहीं', 'भ्रम', 'पहचान नहीं', 'behosh', 'fainting', 'confusion'] },
+  { key: 'gas', label: 'गैस / एसिडिटी', words: ['गैस', 'एसिडिटी', 'सीने में जलन', 'पेट में जलन', 'खट्टी डकार', 'gas', 'acidity', 'heartburn'] },
 ]
 
 // Specific pain symptoms whose presence suppresses the generic "दर्द".
-const SPECIFIC_PAIN = ['sir-dard', 'pet-dard', 'seene-dard', 'gale', 'ghutne-dard', 'kamar-dard', 'kaan-aankh']
+const SPECIFIC_PAIN = SPECIFIC_PAIN_KEYS
 export const RED_FLAGS = ['seene-dard', 'saans', 'behosh', 'bp-sugar']
 
 const SEVERITY_STRONG = ['बहुत तेज', 'बहुत ज़्यादा', 'बहुत ज्यादा', 'तेज़', 'तेज', 'बहुत तेज़']
@@ -118,7 +119,12 @@ function parseSince(text) {
   const t = normalizeText(text)
   if (hasWord(t, 'आज')) return { since: 'आज से', kalAmbiguous: false }
   // कल = yesterday AND tomorrow in Hindi — never guess; ask the user.
-  if (hasWord(t, 'कल')) return { since: '', kalAmbiguous: true }
+  // Roman "kal" is the same word (recognition returns Hinglish).
+  if (hasWord(t, 'कल') || hasWord(t, 'kal')) return { since: '', kalAmbiguous: true }
+  // परसों (day before yesterday) and हफ्ते भर (about a week) have no
+  // numeral, so they need explicit branches, not the numeral regex.
+  if (hasWord(t, 'परसों') || hasWord(t, 'parson')) return { since: 'परसों से', kalAmbiguous: false }
+  if (hasWord(t, 'हफ्ते भर') || hasWord(t, 'hafte bhar')) return { since: '1 हफ्ते से', kalAmbiguous: false }
   // Numeral anchored on a word boundary: "इकतीस" must not match as "तीस".
   const m = t.match(new RegExp(`(?:^|[^\\p{L}\\p{M}\\p{N}])(${NUM_PATTERN})\\s*(दिन|दिनों|हफ्ते|हफ़्ते|सप्ताह|महीने|महीना|महिने)(?![\\p{L}\\p{M}\\p{N}])`, 'u'))
   if (m) {
@@ -168,6 +174,25 @@ export function mergeSymptomDraft(previous, parsed) {
 }
 
 // ---------- Time parsing ----------
+// Roman-Hindi time words → Devanagari, so "raat 9 baje", "raat nau
+// baje" and "subah aath baje" parse exactly like "रात 9 बजे".
+// Only time words are translated (not symptom words), and only ASCII
+// tokens are touched, so Devanagari text passes through unchanged.
+const ROMAN_TIME = {
+  raat: 'रात', subah: 'सुबह', shaam: 'शाम', sham: 'शाम', dopehar: 'दोपहर',
+  baje: 'बजे', bajkar: 'बजकर', minute: 'मिनट', minutes: 'मिनट',
+  saade: 'साढ़े', sadhe: 'साढ़े', sava: 'सवा', paune: 'पौने',
+  ek: 'एक', do: 'दो', teen: 'तीन', chaar: 'चार', char: 'चार',
+  paanch: 'पाँच', panch: 'पाँच', chhah: 'छह', chhe: 'छह',
+  saat: 'सात', aath: 'आठ', nau: 'नौ', dus: 'दस', das: 'दस',
+  gyarah: 'ग्यारह', barah: 'बारह', tees: 'तीस', bees: 'बीस',
+  pandrah: 'पंद्रह', chalis: 'चालीस', pachaas: 'पचास',
+}
+
+function romanTimeToDevanagari(t) {
+  return t.replace(/\b[a-z]+\b/g, (w) => ROMAN_TIME[w] || w)
+}
+
 /**
  * Apply the period word (सुबह/दोपहर/शाम/रात) to an hour. The 12 o'clock
  * edge: रात/सुबह 12 = midnight (00), दोपहर/शाम 12 = noon (12). Used by
@@ -189,7 +214,7 @@ function applyPeriod(h, t) {
  * "दोपहर 12 बजे" = 12:00, "रात 12:30" = 00:30.
  */
 export function parseTimeFromSpeech(text) {
-  const t = normalizeText(text)
+  const t = romanTimeToDevanagari(normalizeText(text))
   // "9:30" / "९:३०"
   const colon = t.match(/(\d{1,2})\s*:\s*(\d{1,2})/)
   if (colon) {
@@ -245,7 +270,7 @@ export function parseTimeFromSpeech(text) {
 const YES_WORDS = [
   'हाँ', 'हां', 'हा', 'हाँ जी', 'जी हाँ', 'सही है', 'सही', 'बिल्कुल', 'बिलकुल',
   'haan', 'han', 'ha', 'ji haan', 'sahi hai', 'sahi',
-  'हँ', 'हौ',
+  'हँ', 'हौ', 'हम्म',
 ]
 const NO_WORDS = [
   'नहीं', 'नही', 'नहीं है', 'गलत है', 'गलत', 'नहीं जी',
@@ -271,7 +296,7 @@ const NAME_STRIP = /बजे|सुबह|दोपहर|शाम|रात|�
 
 /** Strip time words, verbs and की/का/के from a spoken add-medicine phrase. */
 export function extractMedName(text) {
-  let t = normalizeText(text)
+  let t = romanTimeToDevanagari(normalizeText(text))
   t = t.replace(new RegExp(`(${NUM_PATTERN})\\s*बजकर\\s+(${NUM_PATTERN})\\s*मिनट?`, 'gu'), ' ')
   t = t.replace(/(\d{1,2})\s*:\s*(\d{1,2})/g, ' ')
   t = t.replace(new RegExp(`(साढ़े|साढे|सवा|पौने)\\s+(${NUM_PATTERN})`, 'gu'), ' ')
@@ -305,7 +330,7 @@ export function normalizeMedName(name) {
  * before any flow handler treats the transcript as a dose or symptom.
  */
 export function isStopCommand(text) {
-  if (hasWord(text, 'रुकिए') || hasWord(text, 'रुको') || hasWord(text, 'रुक')) return true
+  if (hasWord(text, 'रुकिए') || hasWord(text, 'रुको') || hasWord(text, 'रुक') || hasWord(text, 'बस करो') || hasWord(text, 'बस')) return true
   return /\bstop\b/i.test(normalizeText(text))
 }
 
@@ -328,6 +353,9 @@ export function formatTimeHindi(hhmm) {
 // ---------- Evening check-in moods ----------
 export function parseMood(text) {
   const t = normalizeText(text)
+  // "बुरा नहीं" / "खराब नहीं" = not feeling bad → theek, not kharab:
+  // bare "बुरा" below would otherwise mishear it as a bad day.
+  if (hasAnyWord(t, ['बुरा नहीं', 'खराब नहीं', 'bura nahi', 'kharab nahi'])) return 'theek'
   // Negations FIRST: "अच्छा नहीं" contains the whole word "अच्छा", so
   // checking accha first misheard "today was not good" as good.
   if (hasAnyWord(t, ['खराब', 'बुरा', 'अच्छा नहीं', 'ठीक नहीं', 'kharab', 'bura', 'तबीयत खराब'])) return 'kharab'

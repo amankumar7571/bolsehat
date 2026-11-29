@@ -8,6 +8,7 @@
 
 import { SYMPTOMS, formatTimeHindi, MOOD_LABELS, MOOD_ACK } from './parseHindi.js'
 import { SYMPTOMS_EN, formatTimeEn, MOOD_LABELS_EN, MOOD_ACK_EN } from './parseEnglish.js'
+import { isSeedMedId } from './storage.js'
 
 export const STRINGS = {
   hi: {
@@ -22,7 +23,7 @@ export const STRINGS = {
     helpBtnAria: 'मदद — इस्तेमाल का तरीका फिर से देखिए',
     srUnsupported: '⚠ इस ब्राउज़र में आवाज़ से बोलना (Speech Recognition) नहीं चलता। आवाज़ के लिए कृपया Chrome या Edge ब्राउज़र इस्तेमाल करें — और आवाज़ के लिए इंटरनेट चाहिए। फिर भी नीचे दिए बटन और लिखने का विकल्प काम करेंगे।',
     saveFailed: '⚠ जानकारी इस ब्राउज़र में सहेजी नहीं जा रही है (प्राइवेट मोड हो सकता है)। दवाई दर्ज करने पर भी वह सहेजी नहीं जाएगी — कृपया सामान्य मोड में खोलिए।',
-    dataDamaged: '⚠ सहेजी हुई जानकारी में से कुछ खराब हो गई थी — उसे पढ़ा नहीं जा सका। दवाइयाँ और हिसाब नमूना सूची से शुरू हुए हैं — कृपया जाँच लीजिए। खराब जानकारी को मिटाया नहीं गया है।',
+    dataDamaged: '⚠ सहेजी हुई जानकारी में से कुछ खराब हो गई थी — खराब हिस्से हटा दिए गए हैं, सही हिस्से बचे हुए हैं। कृपया जाँच लीजिए।',
     dataDamagedDismiss: 'समझ गया',
     onboardTitle: 'पहली बार? यह बहुत आसान है',
     onboardHint: 'बोलसेहत में सब कुछ बोलकर होता है — बोलना ही काफी है; लिखना सिर्फ़ सहारा है।',
@@ -31,14 +32,14 @@ export const STRINGS = {
     onboardStep3: '3️⃣ तबीयत खराब लगे तो बोलिए — “मुझे बुखार है”',
     onboardStep4: '4️⃣ शाम को बताइए — आज अच्छा, ठीक-ठाक, या खराब रहा',
     onboardAutoListen: 'हर जवाब के बाद ऐप अपने आप फिर से सुनने लगता है — माइक सिर्फ़ एक बार दबाइए; रोकने के लिए “रुकिए” दबाइए।',
-    onboardSpoken: 'बोलसेहत में सब कुछ बोलकर होता है। दवाई ली हो तो माइक दबाकर बोलिए। आज की बची हुई दवाई पूछिए। तबीयत खराब लगे तो बोलिए। शाम को बताइए आज कैसा रहा। हर जवाब के बाद ऐप अपने आप फिर से सुनने लगता है — माइक सिर्फ़ एक बार दबाइए।',
+    onboardSpoken: 'बोलसेहत में सब कुछ बोलकर होता है। दवाई ली हो तो माइक दबाकर बोलिए। आज की बची हुई दवाई पूछिए। तबीयत खराब लगे तो बोलिए। शाम को बताइए आज कैसा रहा। हर जवाब के बाद ऐप अपने आप फिर से सुनने लगता है — माइक सिर्फ़ एक बार दबाइए। कुछ भी अपने आप परिवार को नहीं जाता; इस ऐप में कोई ताला नहीं है।',
     onboardPrivacyTitle: '🔒 आपकी जानकारी और सुरक्षा',
     onboardPrivacy1: 'आपकी दवाइयाँ और हिसाब सिर्फ़ इसी डिवाइस में रहते हैं — कोई खाता नहीं, कोई सर्वर नहीं, कोई ट्रैकिंग नहीं।',
     onboardPrivacy2: 'आवाज़ Chrome में Google की स्पीच सेवा से पहचानी जाती है (ऑनलाइन) — ऑडियो डिवाइस पर नहीं, Google के सर्वर पर जाता है।',
     onboardPrivacy3: 'कुछ भी परिवार को अपने आप नहीं भेजा जाता — सिर्फ़ तब, जब आप “शेयर” या “परिवार को बताइए” दबाते हैं।',
     onboardPrivacy4: 'यह ऐप निदान नहीं करता और डॉक्टर की जगह नहीं लेता। यह एक प्रोटोटाइप है, मेडिकल डिवाइस नहीं। गंभीर लक्षण पर तुरंत परिवार या डॉक्टर से संपर्क करें।',
     onboardSharedDevice: 'इस ऐप में कोई ताला या पिन नहीं है — फ़ोन जिसके हाथ में होगा, वह आपकी जानकारी देख, शेयर या मिटा सकता है।',
-    onboardStart: 'समझ गया — शुरू कीजिए',
+    onboardStart: 'मैं सहमत हूँ — शुरू कीजिए',
     onboardHearAgain: '🔊 फिर से सुनिए',
     spokenLabel: 'बोलसेहत कह रही है:',
     heardPrefix: 'आपने कहा:',
@@ -60,6 +61,7 @@ export const STRINGS = {
     doseChoiceQ: '❓ कौन सी दवाई ली? नीचे से चुनिए — या नाम बोलिए:',
     confirmDoseBefore: 'क्या आपने ',
     confirmDoseAfter: ' ले ली है?',
+    confirmDoseAria: 'दवाई की पुष्टि: {name}',
     yesCorrect: '✅ हाँ, सही है',
     noWrong: '❌ नहीं, गलत है',
     undoPrefix: 'पिछली दवाई गलत दर्ज हो गई हो तो',
@@ -116,6 +118,7 @@ export const STRINGS = {
     checkinReplaceAsk: 'आज की जाँच पहले से दर्ज है ({old}) — बदलकर {mood} करनी है? हाँ या नहीं बोलिए।',
     alertsTitle: '🚨 परिवार के लिए अलर्ट',
     alertsHint: 'लाल निशान या छूटी हुई दवाई पर यहाँ अलर्ट बनता है। इसे शेयर करके परिवार को बताइए — इस ऐप में SMS नहीं है, अलर्ट शेयर से ही परिवार तक पहुँचता है।',
+    shareConsentNote: 'शेयर करने से पहले बुज़ुर्ग की सहमति ज़रूरी है — बिना सहमति के कुछ साझा नहीं होता।',
     alertsEmpty: 'अभी कोई अलर्ट नहीं है।',
     alertShareBtn: '📤 परिवार को बताइए',
     alertMarkSeenBtn: '✅ देखा गया',
@@ -138,6 +141,7 @@ export const STRINGS = {
     addTimeAria: 'समय',
     addTimeLabel: 'समय',
     addTimeChipsLabel: 'जल्दी समय चुनिए:',
+    addNeedBoth: 'जोड़ने के लिए नाम और समय दोनों चाहिए।',
     addBtn: 'जोड़िए',
     logTitle: '📅 आज का हिसाब ({date})',
     logTaken: '✅ ली गई: {taken} / {total}',
@@ -163,8 +167,8 @@ export const STRINGS = {
     wipeDone: 'आपकी सारी जानकारी मिटा दी गई है। दवाई की सूची अब खाली है — नई दवाई नीचे से जोड़िए।',
     deleteMedAsk: 'क्या {name} सूची से हटानी है?',
     voicePrefix: 'आवाज़: ',
-    voiceReady: 'हिंदी आवाज़ तैयार है',
-    voiceFallback: 'हिंदी आवाज़ नहीं मिली — ब्राउज़र की डिफ़ॉल्ट आवाज़ इस्तेमाल होगी',
+    voiceReady: 'हिंदी आवाज़ तैयार है (नेटवर्क वाली आवाज़ हो सकती है)',
+    voiceFallback: 'हिंदी आवाज़ नहीं मिली — ब्राउज़र की डिफ़ॉल्ट आवाज़ इस्तेमाल होगी (नेटवर्क वाली हो सकती है)',
     voiceNone: 'आवाज़ जवाब (TTS) इस ब्राउज़र में नहीं है',
     doseReminder: '{name} का समय हो गया है। कृपया दवाई ले लीजिए।',
     notifTitle: 'बोलसेहत',
@@ -182,7 +186,8 @@ export const STRINGS = {
     saveFailDose: 'दवाई दर्ज नहीं हो पाई — आपके ब्राउज़र में जानकारी सहेजी नहीं जा रही है। कृपया प्राइवेट मोड से बाहर आकर फिर कोशिश कीजिए।',
     weekAckSummary: 'इस हफ़्ते: {total} रेड-फ़्लैग अलर्ट में से {within10} दस मिनट के अंदर स्वीकार हुए ({pct}%)।',
     weekAckNone: 'इस हफ़्ते कोई रेड-फ़्लैग अलर्ट नहीं है।',
-    weekVoiceShare: 'इस हफ़्ते आवाज़ से पुष्टि: {voice} / {scheduled} तय खुराकें ({pct}%)।',
+    weekVoiceShare: 'इस हफ़्ते आवाज़ से शुरू: {voice} / {scheduled} तय खुराकें ({pct}%)।',
+    weekVoiceFirst: 'पहला हफ़्ता ({start} से {end}): आवाज़ से शुरू {voice} / {scheduled} ({pct}%) — पायलट तुलना के लिए आधार।',
     deleteMedSaveFail: 'दवाई हटाई नहीं जा सकी — जानकारी सहेजी नहीं जा रही है। कृपया प्राइवेट मोड से बाहर आकर फिर कोशिश कीजिए।',
     alertsShowing: 'कुल {total} में से {shown} अलर्ट दिखाए जा रहे हैं।',
     alertsShowAll: 'सभी अलर्ट दिखाइए',
@@ -252,6 +257,8 @@ export const STRINGS = {
     notifOff: 'सूचना बंद कर दी गई है — आवाज़ वाला रिमाइंडर चलता रहेगा।',
     fallbackHelpCreated: 'मदद के लिए अलर्ट बन गया है — नीचे अलर्ट से परिवार को भेज दीजिए, या परिवार को फोन कीजिए।',
     fallbackHelpAlert: 'मदद चाहिए — आवाज़ समझ नहीं आ रही है। कृपया परिवार से संपर्क कीजिए।',
+    helpConfirmAsk: 'सच में मदद चाहिए? “हाँ” दबाइए — परिवार के लिए अलर्ट बनेगा।',
+    helpCancelled: 'ठीक है, मदद का अलर्ट नहीं बना।',
     fallbackWhichOne: 'कौन सी दवाई ले ली है? {names} में से नीचे बटन दबाकर चुनिए।',
     fallbackNoPending: 'ठीक है — बटन से काम चलाइए, या फिर से बोलिए।',
     doseConfirmNoTap: 'ठीक है, दर्ज नहीं किया। फिर से बोलिए।',
@@ -277,7 +284,7 @@ export const STRINGS = {
     helpBtnAria: 'Help — see how to use again',
     srUnsupported: '⚠ Voice input (Speech Recognition) does not work in this browser. For voice, please use Chrome or Edge — and voice needs the internet. The buttons and typing below will still work.',
     saveFailed: '⚠ Information is not being saved in this browser (it may be private mode). Even recorded medicines will not be saved — please open in normal mode.',
-    dataDamaged: '⚠ Some saved information was damaged and could not be read. Medicines and the log started from the demo list — please check them. The damaged data was left untouched.',
+    dataDamaged: '⚠ Some saved information was damaged — the damaged parts were removed and the good parts were kept. Please check them.',
     dataDamagedDismiss: 'Got it',
     onboardTitle: 'First time? It is very easy',
     onboardHint: 'In BolSehat everything happens by speaking — speaking is enough; typing is only a fallback.',
@@ -286,14 +293,14 @@ export const STRINGS = {
     onboardStep3: '3️⃣ If you feel unwell, say — “I have a fever”',
     onboardStep4: '4️⃣ In the evening, tell me — today was good, okay, or bad',
     onboardAutoListen: 'After each reply the app listens again on its own — tap the mic once; tap “Stop” to end it.',
-    onboardSpoken: 'In BolSehat everything happens by speaking. When you have taken a medicine, tap the mic and say so. Ask which medicines are left today. If you feel unwell, say so. In the evening, tell me how today was. After each reply the app listens again on its own — tap the mic once.',
+    onboardSpoken: 'In BolSehat everything happens by speaking. When you have taken a medicine, tap the mic and say so. Ask which medicines are left today. If you feel unwell, say so. In the evening, tell me how today was. After each reply the app listens again on its own — tap the mic once. Nothing goes to your family on its own; there is no lock on this app.',
     onboardPrivacyTitle: '🔒 Your information and safety',
     onboardPrivacy1: 'Your medicines and records stay only on this device — no account, no server, no tracking.',
     onboardPrivacy2: 'Your voice is recognised by Google’s speech service in Chrome (online) — the audio goes to Google’s servers, not just your device.',
     onboardPrivacy3: 'Nothing is sent to your family automatically — only when you tap “Share” or “Tell family”.',
     onboardPrivacy4: 'This app does not diagnose and is not a substitute for a doctor. It is a prototype, not a medical device. For serious symptoms, contact your family or doctor immediately.',
     onboardSharedDevice: 'This app has no lock or PIN — anyone holding the phone can see, share or erase your information.',
-    onboardStart: 'I understand — let’s start',
+    onboardStart: 'I agree — let’s start',
     onboardHearAgain: '🔊 Hear it again',
     spokenLabel: 'BolSehat says:',
     heardPrefix: 'You said:',
@@ -315,6 +322,7 @@ export const STRINGS = {
     doseChoiceQ: '❓ Which medicine did you take? Choose below — or say the name:',
     confirmDoseBefore: 'Did you take ',
     confirmDoseAfter: '?',
+    confirmDoseAria: 'Confirm the dose: {name}',
     yesCorrect: '✅ Yes, correct',
     noWrong: '❌ No, wrong',
     undoPrefix: 'If the last dose was recorded by mistake',
@@ -371,6 +379,7 @@ export const STRINGS = {
     checkinReplaceAsk: 'Today’s check-in is already recorded ({old}) — change it to {mood}? Say yes or no.',
     alertsTitle: '🚨 Alerts for family',
     alertsHint: 'An alert appears here for a red flag or a missed medicine. Share it to tell your family — this app has no SMS, so the alert reaches family only when you share it.',
+    shareConsentNote: 'Sharing needs the elder’s agreement first — nothing is shared without it.',
     alertsEmpty: 'There are no alerts right now.',
     alertShareBtn: '📤 Tell family',
     alertMarkSeenBtn: '✅ Seen',
@@ -393,6 +402,7 @@ export const STRINGS = {
     addTimeAria: 'Time',
     addTimeLabel: 'Time',
     addTimeChipsLabel: 'Quick times:',
+    addNeedBoth: 'To add a medicine, both a name and a time are needed.',
     addBtn: 'Add',
     logTitle: '📅 Today’s log ({date})',
     logTaken: '✅ Taken: {taken} / {total}',
@@ -418,8 +428,8 @@ export const STRINGS = {
     wipeDone: 'All your information has been erased. The medicine list is now empty — add a new medicine below.',
     deleteMedAsk: 'Remove {name} from the list?',
     voicePrefix: 'Voice: ',
-    voiceReady: 'English voice is ready',
-    voiceFallback: 'English voice not found — the browser’s default voice will be used',
+    voiceReady: 'English voice is ready (a network voice is possible)',
+    voiceFallback: 'English voice not found — the browser’s default voice will be used (it may be a network voice)',
     voiceNone: 'Voice replies (TTS) are not available in this browser',
     doseReminder: 'It is time for {name}. Please take your medicine.',
     notifTitle: 'BolSehat',
@@ -437,7 +447,8 @@ export const STRINGS = {
     saveFailDose: 'The medicine could not be recorded — your browser is not saving information. Please leave private mode and try again.',
     weekAckSummary: 'This week: {within10} of {total} red-flag alerts acknowledged within 10 minutes ({pct}%).',
     weekAckNone: 'No red-flag alerts this week.',
-    weekVoiceShare: 'This week confirmed by voice: {voice} of {scheduled} scheduled doses ({pct}%).',
+    weekVoiceShare: 'This week started by voice: {voice} of {scheduled} scheduled doses ({pct}%).',
+    weekVoiceFirst: 'First week ({start} to {end}): {voice} of {scheduled} started by voice ({pct}%) — the pilot baseline.',
     deleteMedSaveFail: 'The medicine could not be removed — your browser is not saving information. Please leave private mode and try again.',
     alertsShowing: 'Showing {shown} of {total} alerts.',
     alertsShowAll: 'Show all alerts',
@@ -507,6 +518,8 @@ export const STRINGS = {
     notifOff: 'Notifications are off — the voice reminder will keep working.',
     fallbackHelpCreated: 'A help alert has been created — send it to your family from the alert below, or phone your family.',
     fallbackHelpAlert: 'Help needed — voice is not being understood. Please contact your family.',
+    helpConfirmAsk: 'Do you really need help? Tap “Yes” — it will create a family alert.',
+    helpCancelled: 'Okay, no help alert was created.',
     fallbackWhichOne: 'Which medicine did you take? Choose from {names} below.',
     fallbackNoPending: 'Okay — use the buttons, or speak again.',
     doseConfirmNoTap: 'Okay, not recorded. Please speak again.',
@@ -539,13 +552,27 @@ export function localeFor(lang) {
 }
 
 /**
- * Cap a spoken list at 5 names ("and N more") so a 100-medicine day
- * does not become a minutes-long announcement and stays inside the
- * 30-second TTS timer. App.jsx and pendingQuestion.js share it.
+ * Cap a spoken list at 5 names ("and N more") AND at ~260 characters
+ * so a 100-medicine day does not become a minutes-long announcement
+ * and stays inside the 30-second TTS timer: five 100-char names are
+ * 500 chars, which the timer would cut off mid-name. App.jsx and
+ * pendingQuestion.js share it.
  */
 export function capSpokenNames(names, lang) {
-  if (names.length <= 5) return names.join(', ')
-  return `${names.slice(0, 5).join(', ')}, ${t(lang, 'moreNames', { count: names.length - 5 })}`
+  const MAX_NAMES = 5
+  const MAX_CHARS = 260 // ≈26 s at the 100 ms/char TTS estimate
+  const shown = []
+  let len = 0
+  for (const n of names) {
+    if (shown.length >= MAX_NAMES) break
+    const add = shown.length === 0 ? n.length : n.length + 2 // ', '
+    if (shown.length > 0 && len + add > MAX_CHARS) break
+    shown.push(n)
+    len += add
+  }
+  const rest = names.length - shown.length
+  if (rest === 0) return shown.join(', ')
+  return `${shown.join(', ')}, ${t(lang, 'moreNames', { count: rest })}`
 }
 
 /** "14:00" → "दोपहर 2:00 बजे" (hi) or "2:00 PM" (en). */
@@ -573,6 +600,18 @@ export function medDisplayName(med, lang) {
   return med.name
 }
 
+/**
+ * The name as SPOKEN (reminders, what's-left, confirmations, alerts):
+ * a demo seed medicine is always tagged "(नमूना)" / "(demo)" out loud,
+ * so the app never speaks a medicine the user never added as if it
+ * were real. On-screen the med list already shows the tag.
+ */
+export function medSpokenName(med, lang) {
+  const name = medDisplayName(med, lang)
+  if (med && name && isSeedMedId(med.id)) return `${name} ${t(lang, 'demoTag')}`
+  return name
+}
+
 export function medNoteDisplay(med, lang) {
   if (!med.note) return ''
   if (lang === 'en' && SEED_NOTE_EN[med.note]) return SEED_NOTE_EN[med.note]
@@ -589,6 +628,11 @@ export function labelFor(key, lang, fallbackLabel) {
 /** Join the labels of stored {key,label} symptoms in the active language. */
 export function symptomLabelsFor(list, lang) {
   return (list || []).map((s) => labelFor(s.key, lang, s.label)).join(', ')
+}
+
+/** The same labels, capped like a spoken list (5 names / ~260 chars). */
+export function capSymptomLabels(list, lang) {
+  return capSpokenNames((list || []).map((s) => labelFor(s.key, lang, s.label)), lang)
 }
 
 // ---------- Moods ----------
@@ -612,6 +656,7 @@ export function translateSince(value, lang) {
     if (value === 'आज सुबह से') return 'since this morning'
     if (value === 'आज से') return 'since today'
     if (value === 'कल से') return 'since yesterday'
+    if (value === 'परसों से') return 'since day before yesterday'
     let m = value.match(/^(\d+) दिन से$/)
     if (m) return `for ${m[1]} day${m[1] === '1' ? '' : 's'}`
     m = value.match(/^(\d+) हफ्ते से$/)
@@ -623,6 +668,7 @@ export function translateSince(value, lang) {
   if (value === 'since this morning') return 'आज सुबह से'
   if (value === 'since today') return 'आज से'
   if (value === 'since yesterday') return 'कल से'
+  if (value === 'since day before yesterday') return 'परसों से'
   let m = value.match(/^for (\d+) days?$/)
   if (m) return `${m[1]} दिन से`
   m = value.match(/^for (\d+) weeks?$/)
@@ -658,8 +704,9 @@ export function alertDisplayText(alert, lang, meds) {
   const vars = params.vars && typeof params.vars === 'object' && !Array.isArray(params.vars) ? params.vars : {}
   if (params.key === 'missedAlert') {
     const med = (meds || []).find((m) => m.id === vars.medId)
-    // Seed ids translate even if the medicine was since removed.
-    const name = med ? medDisplayName(med, lang) : medDisplayName({ id: vars.medId, name: '' }, lang)
+    // Seed ids translate even if the medicine was since removed — and
+    // a seed alert is tagged as a demo, like the spoken reminder.
+    const name = med ? medSpokenName(med, lang) : medSpokenName({ id: vars.medId, name: '' }, lang)
     if (!name || typeof vars.time !== 'string' || !HHMM_RE.test(vars.time)) return fallback
     return t(lang, 'missedAlert', { name, time: formatTimeFor(lang, vars.time) })
   }

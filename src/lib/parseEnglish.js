@@ -4,7 +4,7 @@
 // ambiguity — "yesterday" and "tomorrow" are distinct words, so there is
 // no kal flow in English mode (kalAmbiguous is always false).
 
-import { escapeRegExp, applyPeriodEn } from './parseShared.js'
+import { escapeRegExp, applyPeriodEn, SPECIFIC_PAIN_KEYS } from './parseShared.js'
 
 /** Lower-case, collapse whitespace. */
 export function normalizeEn(text) {
@@ -23,11 +23,11 @@ export function hasAnyWordEn(text, words) {
   return words.some((w) => hasWordEn(text, w))
 }
 
-// ---------- Symptoms: same 29 keys as SYMPTOMS in parseHindi.js ----------
+// ---------- Symptoms: same 30 keys as SYMPTOMS in parseHindi.js ----------
 export const SYMPTOMS_EN = [
   { key: 'bukhaar', label: 'Fever', words: ['fever', 'temperature', 'high temperature'] },
   { key: 'khaansi', label: 'Cough', words: ['cough', 'coughing'] },
-  { key: 'sardi', label: 'Cold', words: ['have a cold', 'caught a cold', 'got a cold', 'runny nose', 'blocked nose', 'stuffy nose'] },
+  { key: 'sardi', label: 'Cold', words: ['cold', 'have a cold', 'have cold', 'caught a cold', 'got a cold', 'runny nose', 'blocked nose', 'stuffy nose'] },
   { key: 'sir-dard', label: 'Headache', words: ['headache', 'head hurts', 'head pain', 'pain in my head'] },
   { key: 'pet-dard', label: 'Stomach pain', words: ['stomach pain', 'stomach ache', 'tummy pain', 'tummy ache', 'pain in my stomach', 'abdominal pain', 'stomach hurts'] },
   { key: 'seene-dard', label: 'Chest pain', words: ['chest pain', 'pain in my chest', 'chest hurts'] },
@@ -38,14 +38,14 @@ export const SYMPTOMS_EN = [
   { key: 'thakan', label: 'Weakness / fatigue', words: ['weakness', 'weak', 'tired', 'fatigue', 'tiredness', 'exhausted'] },
   { key: 'dard', label: 'Body pain', words: ['body pain', 'body ache', 'pain all over'] },
   { key: 'gale', label: 'Sore throat', words: ['sore throat', 'throat pain', 'throat hurts'] },
-  { key: 'bhukh', label: 'Loss of appetite', words: ['loss of appetite', 'no appetite', 'not hungry', "don't feel hungry", 'no hunger'] },
+  { key: 'bhukh', label: 'Loss of appetite', words: ['loss of appetite', 'no appetite', 'not hungry', "don't feel hungry", 'no hunger', 'reduced appetite', 'less appetite', 'have less appetite', 'eating less', 'less hungry'] },
   { key: 'ghutne-dard', label: 'Knee / joint pain', words: ['knee pain', 'joint pain', 'pain in my knee', 'knees hurt', 'knee hurts', 'leg hurts'] },
   { key: 'kamar-dard', label: 'Back pain', words: ['back pain', 'backache', 'pain in my back', 'back hurts'] },
   { key: 'soojan', label: 'Swelling', words: ['swelling', 'swollen', 'puffiness'] },
   { key: 'sunnapan', label: 'Numbness', words: ['numbness', 'numb', 'tingling'] },
   { key: 'kabz', label: 'Constipation', words: ['constipation', 'constipated', 'hard stool'] },
   { key: 'peshab-jalan', label: 'Burning urination', words: ['burning urination', 'burning while urinating', 'pain while urinating', 'burning urine'] },
-  { key: 'neend', label: 'Sleeplessness', words: ['sleeplessness', 'cannot sleep', "can't sleep", 'not sleeping', 'insomnia', 'no sleep'] },
+  { key: 'neend', label: 'Sleeplessness', words: ['sleeplessness', 'cannot sleep', "can't sleep", 'not sleeping', 'insomnia', 'no sleep', 'sleep less', 'less sleep', 'trouble sleeping'] },
   { key: 'dhadkan', label: 'Fast heartbeat', words: ['fast heartbeat', 'heartbeat fast', 'heart beating fast', 'palpitations', 'heart racing'] },
   { key: 'khujli', label: 'Itching / rash', words: ['itching', 'itch', 'rash', 'rashes'] },
   { key: 'kaan-aankh', label: 'Ear / eye trouble', words: ['ear pain', 'eye pain', 'ear trouble', 'eye trouble', 'earache', 'eye irritation'] },
@@ -54,10 +54,11 @@ export const SYMPTOMS_EN = [
   { key: 'balgam', label: 'Phlegm', words: ['phlegm', 'mucus'] },
   { key: 'chheenk', label: 'Sneezing', words: ['sneezing', 'sneeze', 'sneezes'] },
   { key: 'behosh', label: 'Fainting / confusion', words: ['fainting', 'fainted', 'faint', 'confusion', 'confused', 'blackout', 'unconscious'] },
+  { key: 'gas', label: 'Gas / acidity', words: ['gas', 'acidity', 'heartburn', 'acid reflux'] },
 ]
 
 // Specific pain symptoms whose presence suppresses the generic "body pain".
-const SPECIFIC_PAIN_EN = ['sir-dard', 'pet-dard', 'seene-dard', 'gale', 'ghutne-dard', 'kamar-dard', 'kaan-aankh']
+const SPECIFIC_PAIN_EN = SPECIFIC_PAIN_KEYS
 export const RED_FLAGS_EN = ['seene-dard', 'saans', 'behosh', 'bp-sugar']
 
 const SEVERITY_STRONG_EN = ['very severe', 'severe', 'very bad', 'really bad', 'terrible', 'unbearable', 'very strong', 'extremely bad']
@@ -92,8 +93,12 @@ const NUM_PATTERN_EN = `(?:\\d+|${Object.keys(NUM_WORDS_EN).join('|')})`
 function parseSinceEn(text) {
   const t = normalizeEn(text)
   if (hasWordEn(t, 'this morning') || hasWordEn(t, 'since this morning')) return 'since this morning'
+  // "day before yesterday" contains the word "yesterday" — check it first.
+  if (hasWordEn(t, 'day before yesterday') || hasWordEn(t, 'since day before yesterday')) return 'since day before yesterday'
   if (hasWordEn(t, 'today') || hasWordEn(t, 'since today')) return 'since today'
   if (hasWordEn(t, 'yesterday') || hasWordEn(t, 'since yesterday')) return 'since yesterday'
+  // "a week" has no numeral, so it needs an explicit branch.
+  if (hasWordEn(t, 'for a week') || hasWordEn(t, 'a week')) return 'for 1 week'
   const m = t.match(new RegExp(`(${NUM_PATTERN_EN})\\s*(days?|weeks?|months?)`, 'i'))
   if (m) {
     const n = numValueEn(m[1].toLowerCase())
@@ -112,6 +117,12 @@ export function parseSymptomEn(text) {
   let found = SYMPTOMS_EN.filter((s) => s.words.some((w) => hasWordEn(t, w)))
   if (found.some((s) => SPECIFIC_PAIN_EN.includes(s.key))) {
     found = found.filter((s) => s.key !== 'dard')
+  }
+  // "I feel cold" / "I am cold" is chills (thand), not a cold (sardi):
+  // bare "cold" must not fire sardi when the temperature phrasing is
+  // present — "cold and cough" still matches sardi (no feel-cold phrase).
+  if (found.some((s) => s.key === 'sardi') && hasAnyWordEn(t, ['feel cold', 'feeling cold', 'am cold'])) {
+    found = found.filter((s) => s.key !== 'sardi')
   }
   const severity = parseSeverityEn(t)
   const since = parseSinceEn(t)
@@ -179,7 +190,7 @@ const YES_WORDS_EN = [
   'yes', 'yeah', 'yep', 'yup', 'correct', "that's right", 'right', 'sure', 'okay', 'ok',
 ]
 const NO_WORDS_EN = [
-  'no', 'nope', 'no way', 'wrong', 'not correct', 'incorrect', 'not right',
+  'no', 'nope', 'nah', 'no way', 'wrong', 'not correct', 'incorrect', 'not right',
 ]
 
 export function parseYesNoEn(text) {
@@ -222,9 +233,12 @@ export function formatTimeEn(hhmm) {
 // ---------- Evening check-in moods ----------
 export function parseMoodEn(text) {
   const t = normalizeEn(text)
-  // Negated "not bad" is fine (theek) — check it before "bad".
-  if (hasAnyWordEn(t, ['not bad', 'so-so', 'okay', 'ok', 'fine', 'alright', 'average', 'decent'])) return 'theek'
-  if (hasAnyWordEn(t, ['bad', 'terrible', 'awful', 'unwell', 'sick', 'not good', 'not well', 'poorly', 'worst', 'not great', 'not so good', 'not fine'])) return 'kharab'
+  // Negations FIRST: "not fine" contains the whole word "fine" and
+  // "not feeling well" contains "well" — checking a bare positive
+  // first misheard a bad day as okay/good. "not bad" stays theek.
+  if (hasAnyWordEn(t, ['not fine', 'not feeling good', 'not feeling well', 'not feeling fine', 'not good', 'not well', 'not great', 'not so good', 'not ok', 'not okay', 'not alright', 'not happy', 'not feeling ok'])) return 'kharab'
+  if (hasAnyWordEn(t, ['not bad', 'not feeling bad', 'not feeling terrible', 'not feeling awful', 'so-so', 'okay', 'ok', 'fine', 'alright', 'average', 'decent'])) return 'theek'
+  if (hasAnyWordEn(t, ['bad', 'terrible', 'awful', 'unwell', 'sick', 'poorly', 'worst'])) return 'kharab'
   if (hasAnyWordEn(t, ['good', 'great', 'well', 'nice', 'happy', 'wonderful', 'excellent', 'fantastic', 'feeling good', 'felt good'])) return 'accha'
   return null
 }

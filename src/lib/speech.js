@@ -142,9 +142,22 @@ export function speak(text, lang = 'hi', onEnd) {
     u.onerror = done
 
     // Set fallback timer to ensure onEnd always fires even if engine stalls.
-    const ms = estimateSpeakMs(text)
-    timerId = setTimeout(done, ms)
-    activeTimerId = timerId
+    // If the utterance is STILL speaking when the estimate expires (a slow
+    // voice / slow device), re-arm instead of firing: resuming the listen
+    // loop while TTS is still speaking makes the app transcribe its own
+    // reply as user speech.
+    const scheduleFallback = (ms) => {
+      timerId = setTimeout(() => {
+        if (epoch !== speakEpoch) return
+        if (typeof window !== 'undefined' && window.speechSynthesis && window.speechSynthesis.speaking) {
+          scheduleFallback(5000)
+          return
+        }
+        done()
+      }, ms)
+      activeTimerId = timerId
+    }
+    scheduleFallback(estimateSpeakMs(text))
 
     window.speechSynthesis.speak(u)
     return true

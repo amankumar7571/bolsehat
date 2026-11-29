@@ -54,9 +54,12 @@ export function weeklyAckSummary(alerts, now = new Date()) {
  * Weekly voice-confirmed share of scheduled doses — the measurement
  * behind the 80% pilot target, computed in the app (log section).
  * Scheduled = current medicine list × 7 days (an approximation when
- * the list changed during the week); voice = log entries in the last
- * 7 days with source 'voice'. Returns null when nothing is scheduled
- * (no medicines), so the UI renders nothing instead of a 0% line.
+ * the list changed during the week — the deck discloses this); voice
+ * = log entries in the last 7 days whose source is 'voice', where
+ * source records the INITIATION channel (a dose spoken then confirmed
+ * by tapping हाँ counts as voice). Returns null when nothing is
+ * scheduled (no medicines), so the UI renders nothing instead of a
+ * 0% line.
  */
 export function weeklyVoiceShare(log, meds, now = new Date()) {
   if (!Array.isArray(meds) || meds.length === 0) return null
@@ -80,4 +83,68 @@ export function weeklyVoiceShare(log, meds, now = new Date()) {
     voice,
     pct: scheduled === 0 ? 0 : Math.round((voice / scheduled) * 100)
   }
+}
+
+/**
+ * First-week baseline for the 80% pilot target — the "against each
+ * user's own first week" half of the deck's claim. The window is the
+ * first 7 calendar days from the earliest logged dose (the user's
+ * first week of use), measured the SAME way as weeklyVoiceShare
+ * (voice-initiated entries / current medicine list × 7), so week 12
+ * and week 1 are comparable numbers. Returns null when the log is
+ * empty or no medicines are scheduled. Note the honest edge: if the
+ * user logged fewer than 7 days in that first week, the baseline
+ * reads low (the denominator still assumes 7 days) — the pilot
+ * comparison is only meaningful once a full first week exists.
+ */
+export function firstWeekVoiceShare(log, meds) {
+  if (!Array.isArray(meds) || meds.length === 0) return null
+  const dates = Object.keys(log || {}).filter((d) => log[d] && typeof log[d] === 'object' && Object.keys(log[d]).length > 0).sort()
+  if (dates.length === 0) return null
+  const start = new Date(`${dates[0]}T00:00:00`)
+  const end = new Date(start)
+  end.setDate(end.getDate() + 6)
+  const startKey = todayKey(start)
+  const endKey = todayKey(end)
+
+  let voice = 0
+  for (const [date, day] of Object.entries(log)) {
+    if (date < startKey || date > endKey) continue
+    if (!day || typeof day !== 'object') continue
+    for (const entry of Object.values(day)) {
+      if (entry && typeof entry === 'object' && entry.source === 'voice') voice++
+    }
+  }
+
+  const scheduled = meds.length * 7
+  return {
+    scheduled,
+    voice,
+    pct: scheduled === 0 ? 0 : Math.round((voice / scheduled) * 100),
+    start: startKey,
+    end: endKey,
+  }
+}
+
+/**
+ * Cap the alert list at 100 without letting a missed-dose burst evict
+ * an unshared red flag: drop the oldest alert that is neither pending
+ * nor a red flag first; only when every alert is protected does the
+ * oldest overall go. (The old slice(0, 100) dropped the oldest
+ * regardless of status.)
+ */
+export function capAlerts(list, max = 100) {
+  if (!Array.isArray(list) || list.length <= max) return list
+  const out = [...list]
+  while (out.length > max) {
+    // Oldest first (the list is newest-first): the first evictable
+    // entry from the END of the array.
+    let idx = -1
+    for (let i = out.length - 1; i >= 0; i--) {
+      if (out[i].status !== 'pending' && out[i].kind !== 'red-flag') { idx = i; break }
+    }
+    if (idx === -1) idx = out.length - 1 // all protected: drop the oldest
+    out.splice(idx, 1)
+  }
+  return out
 }

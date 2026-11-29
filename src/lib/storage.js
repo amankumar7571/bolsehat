@@ -109,9 +109,12 @@ export function loadMeds() {
 }
 
 // ---------- Dose log: { date: { medId: { time, source, createdAt } } } ----------
-// source: 'voice' | 'tap' for new entries; 'unknown' only for entries
-// migrated from the old bare-string shape ("08:05") — never written fresh.
-// createdAt: ISO datetime, or null for migrated entries (unknown time).
+// source: 'voice' | 'tap' for new entries — it records the INITIATION
+// channel (a dose spoken then confirmed by tapping हाँ counts as voice,
+// a dose tapped then confirmed by voice counts as tap); 'unknown' only
+// for entries migrated from the old bare-string shape ("08:05") —
+// never written fresh. createdAt: ISO datetime, or null for migrated
+// entries (unknown time).
 export const LOG_SOURCES = ['voice', 'tap', 'unknown']
 
 export function normalizeLogEntry(v) {
@@ -182,6 +185,23 @@ export function isValidCheckins(v) {
   )
 }
 
+/**
+ * Keep the valid check-ins, drop only the invalid ones — one bad entry
+ * (a mood outside accha/theek/kharab, a bad date) must not discard the
+ * whole check-in history (the old all-or-nothing validator did).
+ */
+export function normalizeCheckins(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return {}
+  const out = {}
+  for (const [date, c] of Object.entries(v)) {
+    if (!DATE_RE.test(date) || !c || typeof c !== 'object') continue
+    if (!['accha', 'theek', 'kharab'].includes(c.mood)) continue
+    if (typeof c.time !== 'string') continue
+    out[date] = { mood: c.mood, time: c.time }
+  }
+  return out
+}
+
 // createdAt / acknowledgedAt are always written as toISOString()
 // (or null/undefined for legacy alerts), so a string that is not a
 // valid ISO 8601 timestamp is damaged data, not a real alert.
@@ -190,34 +210,63 @@ export function isISODateString(v) {
   return typeof v === 'string' && ISO_8601.test(v) && !Number.isNaN(Date.parse(v))
 }
 
-export function isValidAlerts(v) {
+/** One alert is valid: id/kind/text/time/status present and in shape. */
+export function isValidAlert(a) {
   return (
-    Array.isArray(v) &&
-    v.every(
-      (a) =>
-        a && typeof a === 'object' &&
-        typeof a.id === 'string' && a.id.length <= 100 &&
-        typeof a.kind === 'string' && a.kind.length <= 100 &&
-        typeof a.text === 'string' && a.text.length <= MAX_ALERT_TEXT_LENGTH &&
-        typeof a.time === 'string' &&
-        ['pending', 'shared', 'acknowledged'].includes(a.status) &&
-        // acknowledgedAt is set when family acknowledgement is marked;
-        // old stored alerts (before this field existed) have none.
-        (a.acknowledgedAt === undefined || a.acknowledgedAt === null || isISODateString(a.acknowledgedAt)) &&
-        // sharedVia records HOW it was shared ('share' sheet or 'copy'):
-        // copy is not sent, and the UI must never claim otherwise.
-        (a.sharedVia === undefined || a.sharedVia === 'share' || a.sharedVia === 'copy') &&
-        // createdAt (full datetime) is new; old stored alerts have none.
-        (a.createdAt === undefined || a.createdAt === null || isISODateString(a.createdAt)) &&
-        // i18n params ({ key, vars }) let an alert re-render in the active
-        // language; alerts created before this field existed have none and
-        // fall back to their stored `text`.
-        (a.i18n === undefined || a.i18n === null ||
-          (typeof a.i18n === 'object' && !Array.isArray(a.i18n) &&
-            typeof a.i18n.key === 'string' && a.i18n.key.length > 0 &&
-            (a.i18n.vars === undefined || (typeof a.i18n.vars === 'object' && a.i18n.vars !== null && !Array.isArray(a.i18n.vars))))),
-    )
+    a && typeof a === 'object' &&
+    typeof a.id === 'string' && a.id.length <= 100 &&
+    typeof a.kind === 'string' && a.kind.length <= 100 &&
+    typeof a.text === 'string' && a.text.length <= MAX_ALERT_TEXT_LENGTH &&
+    typeof a.time === 'string' &&
+    ['pending', 'shared', 'acknowledged'].includes(a.status) &&
+    // acknowledgedAt is set when family acknowledgement is marked;
+    // old stored alerts (before this field existed) have none.
+    (a.acknowledgedAt === undefined || a.acknowledgedAt === null || isISODateString(a.acknowledgedAt)) &&
+    // sharedVia records HOW it was shared ('share' sheet or 'copy'):
+    // copy is not sent, and the UI must never claim otherwise.
+    (a.sharedVia === undefined || a.sharedVia === 'share' || a.sharedVia === 'copy') &&
+    // createdAt (full datetime) is new; old stored alerts have none.
+    (a.createdAt === undefined || a.createdAt === null || isISODateString(a.createdAt)) &&
+    // i18n params ({ key, vars }) let an alert re-render in the active
+    // language; alerts created before this field existed have none and
+    // fall back to their stored `text`.
+    (a.i18n === undefined || a.i18n === null ||
+      (typeof a.i18n === 'object' && !Array.isArray(a.i18n) &&
+        typeof a.i18n.key === 'string' && a.i18n.key.length > 0 &&
+        (a.i18n.vars === undefined || (typeof a.i18n.vars === 'object' && a.i18n.vars !== null && !Array.isArray(a.i18n.vars)))))
   )
+}
+
+export function isValidAlerts(v) {
+  return Array.isArray(v) && v.every(isValidAlert)
+}
+
+/**
+ * Keep the valid alerts, drop only the unrecoverable ones — and REPAIR
+ * legacy fields instead of dropping the alert: a legacy 'HH:MM'
+ * acknowledgedAt (pre-ISO) is reset to null (it counts in the ack
+ * denominator only, per weeklyAckSummary) instead of discarding a
+ * real alert, and a non-ISO createdAt is dropped so stampAlerts can
+ * stamp it. One bad entry must never nuke the whole alert list.
+ */
+export function sanitizeAlerts(v) {
+  if (!Array.isArray(v)) return []
+  const out = []
+  for (const a of v) {
+    if (!a || typeof a !== 'object') continue
+    if (typeof a.id !== 'string' || a.id.length === 0 || a.id.length > 100) continue
+    if (typeof a.kind !== 'string' || a.kind.length === 0 || a.kind.length > 100) continue
+    if (typeof a.text !== 'string' || a.text.length > MAX_ALERT_TEXT_LENGTH) continue
+    if (typeof a.time !== 'string') continue
+    if (!['pending', 'shared', 'acknowledged'].includes(a.status)) continue
+    const clean = { ...a }
+    if (clean.acknowledgedAt !== undefined && clean.acknowledgedAt !== null && !isISODateString(clean.acknowledgedAt)) clean.acknowledgedAt = null
+    if (clean.createdAt !== undefined && clean.createdAt !== null && !isISODateString(clean.createdAt)) delete clean.createdAt
+    if (clean.sharedVia !== undefined && clean.sharedVia !== 'share' && clean.sharedVia !== 'copy') delete clean.sharedVia
+    if (clean.i18n !== undefined && clean.i18n !== null && (typeof clean.i18n !== 'object' || Array.isArray(clean.i18n) || typeof clean.i18n.key !== 'string' || clean.i18n.key.length === 0)) delete clean.i18n
+    out.push(clean)
+  }
+  return out
 }
 
 export function isValidReminded(v) {
@@ -239,6 +288,33 @@ export function loadJSON(key, fallback, validator) {
       return fallback
     }
     return parsed
+  } catch {
+    corruptKeys.add(key)
+    return fallback
+  }
+}
+
+/**
+ * Load + SALVAGE per entry: the stored JSON parses, but some entries
+ * are bad — drop only the bad ones (via `normalizeFn`) and keep the
+ * rest, instead of the old all-or-nothing fallback that discarded a
+ * whole dose log / check-in history / alert list for one bad entry.
+ * Marks the key corrupt (so the banner shows and the persist guard
+ * holds) when anything was dropped or the JSON was unparseable; a key
+ * that was simply absent is not corrupt.
+ */
+export function loadSalvaged(key, fallback, normalizeFn) {
+  try {
+    const raw = localStorage.getItem(key)
+    if (raw === null) return fallback
+    const parsed = JSON.parse(raw)
+    const clean = normalizeFn(parsed)
+    if (clean === null || clean === undefined) {
+      corruptKeys.add(key)
+      return fallback
+    }
+    if (JSON.stringify(clean) !== JSON.stringify(parsed)) corruptKeys.add(key)
+    return clean
   } catch {
     corruptKeys.add(key)
     return fallback
@@ -305,14 +381,16 @@ export function pruneSymptom(symptom, days = RETENTION_DAYS) {
 }
 
 /**
- * Stamp legacy alerts that have no createdAt (their age is unknown)
- * with the load time, so the 90-day prune can age them instead of
- * keeping them forever. The stamp is written back by the normal
- * persist effect, so it happens once per alert.
+ * Stamp legacy alerts that have no createdAt (their age is unknown).
+ * They are stamped 60 days in the past — not at load time — so an
+ * alert of unknown age keeps at most 30 more days of life instead of
+ * a fresh 90: age unknown means assume old, not new. The stamp is
+ * written back by the normal persist effect, so it happens once per
+ * alert.
  */
 export function stampAlerts(alerts, now = new Date()) {
   if (!Array.isArray(alerts)) return []
-  const stamp = now.toISOString()
+  const stamp = new Date(now.getTime() - 60 * 86400000).toISOString()
   return alerts.map((a) => {
     if (!a || typeof a !== 'object') return a
     if (typeof a.createdAt === 'string' && a.createdAt.length > 0) return a
@@ -325,9 +403,9 @@ export function stampAlerts(alerts, now = new Date()) {
  * pruned by it; old alerts without one are kept (their age is unknown)
  * but the app-side cap still bounds the list.
  */
-export function pruneAlerts(alerts, days = RETENTION_DAYS) {
+export function pruneAlerts(alerts, days = RETENTION_DAYS, now = new Date()) {
   if (!Array.isArray(alerts)) return []
-  const cutoff = new Date()
+  const cutoff = new Date(now)
   cutoff.setDate(cutoff.getDate() - days)
   const cutoffKey = todayKey(cutoff)
   return alerts.filter((a) => {
@@ -344,6 +422,9 @@ export function clearAllStoredData() {
   for (const key of Object.values(KEYS)) {
     try { localStorage.removeItem(key) } catch { /* ignore */ }
   }
+  // The data is gone on purpose: no key is "damaged" any more, so the
+  // banner must not survive the wipe.
+  corruptKeys.clear()
 }
 
 export function newMedId() {

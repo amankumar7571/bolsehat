@@ -1,8 +1,8 @@
 import {
   t,
   formatTimeFor,
-  medDisplayName,
-  symptomLabelsFor,
+  medSpokenName,
+  capSymptomLabels,
   moodLabelFor,
   translateSince,
   translateSeverity,
@@ -14,17 +14,19 @@ import {
  * Priority order (matches component event handler order):
  * 1. Active symptom confirmation
  * 2. Specific symptom follow-up questions
- * 3. Dose confirmations (scheduled or tap)
- * 4. New medication entry flow
- * 5. Mood check-in flow
- * 6. Deletion confirmation
- * 7. Multi-dose selection
- * 8. Fallback to default greeting
+ * 3. Help confirmation (मदद चाहिए asks first, then creates the alert)
+ * 4. Dose confirmations (scheduled or tap)
+ * 5. New medication entry flow
+ * 6. Mood check-in flow
+ * 7. Deletion confirmation
+ * 8. Multi-dose selection
+ * 9. Fallback to default greeting
  */
 export function pendingQuestionText(state, targetLang) {
   const {
     pendingSymptom,
     symptomQuestion,
+    pendingHelp,
     pendingDose,
     pendingTapDose,
     pendingMed,
@@ -36,7 +38,7 @@ export function pendingQuestionText(state, targetLang) {
   } = state
 
   if (pendingSymptom) {
-    const labels = symptomLabelsFor(pendingSymptom.symptoms, targetLang)
+    const labels = capSymptomLabels(pendingSymptom.symptoms, targetLang)
     const sincePart = pendingSymptom.since ? `, ${translateSince(pendingSymptom.since, targetLang)}` : ''
     const severityPart = pendingSymptom.severity ? `, ${translateSeverity(pendingSymptom.severity, targetLang)}` : ''
     return t(targetLang, 'symptomConfirm', { labels, sincePart, severityPart })
@@ -46,12 +48,16 @@ export function pendingQuestionText(state, targetLang) {
     return t(targetLang, symptomQuestion)
   }
 
+  if (pendingHelp) {
+    return t(targetLang, 'helpConfirmAsk')
+  }
+
   if (pendingDose) {
-    return t(targetLang, 'doseConfirmAsk', { name: medDisplayName(pendingDose, targetLang) })
+    return t(targetLang, 'doseConfirmAsk', { name: medSpokenName(pendingDose, targetLang) })
   }
 
   if (pendingTapDose) {
-    return t(targetLang, 'tapDoseAsk', { name: medDisplayName(pendingTapDose, targetLang) })
+    return t(targetLang, 'tapDoseAsk', { name: medSpokenName(pendingTapDose, targetLang) })
   }
 
   if (pendingMed) {
@@ -72,11 +78,11 @@ export function pendingQuestionText(state, targetLang) {
   }
 
   if (pendingDelete) {
-    return t(targetLang, 'deleteMedAsk', { name: medDisplayName(pendingDelete, targetLang) })
+    return t(targetLang, 'deleteMedAsk', { name: medSpokenName(pendingDelete, targetLang) })
   }
 
   if (awaitingDoseChoice) {
-    const names = capSpokenNames(remaining.map((m) => medDisplayName(m, targetLang)), targetLang)
+    const names = capSpokenNames(remaining.map((m) => medSpokenName(m, targetLang)), targetLang)
     return t(targetLang, 'doseWhichOne', { names })
   }
 
