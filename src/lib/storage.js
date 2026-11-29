@@ -80,6 +80,16 @@ export function sanitizeMeds(v) {
 }
 
 /**
+ * Keys whose stored blob was DAMAGED (unparseable JSON, or a shape the
+ * validator rejected) on this load, so the app fell back to demo/empty
+ * data. App.jsx must NOT persist a fallback-loaded key until the user
+ * changes it — writing the fallback over the damaged blob would
+ * destroy the user's real data (the deterministic data-loss bug).
+ * A key that was simply absent (never stored) is NOT corrupt.
+ */
+export const corruptKeys = new Set()
+
+/**
  * Load the medicine list: stored array → sanitised (bad entries dropped,
  * valid ones kept, even if that leaves an empty list — an empty list is a
  * real state after wipe, not corruption); nothing stored → seeds.
@@ -90,8 +100,10 @@ export function loadMeds() {
     if (raw === null) return SEED_MEDS
     const parsed = JSON.parse(raw)
     const clean = sanitizeMeds(parsed)
+    if (clean === null) corruptKeys.add(KEYS.meds)
     return clean === null ? SEED_MEDS : clean
   } catch {
+    corruptKeys.add(KEYS.meds)
     return SEED_MEDS
   }
 }
@@ -170,6 +182,14 @@ export function isValidCheckins(v) {
   )
 }
 
+// createdAt / acknowledgedAt are always written as toISOString()
+// (or null/undefined for legacy alerts), so a string that is not a
+// valid ISO 8601 timestamp is damaged data, not a real alert.
+const ISO_8601 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/
+export function isISODateString(v) {
+  return typeof v === 'string' && ISO_8601.test(v) && !Number.isNaN(Date.parse(v))
+}
+
 export function isValidAlerts(v) {
   return (
     Array.isArray(v) &&
@@ -183,12 +203,12 @@ export function isValidAlerts(v) {
         ['pending', 'shared', 'acknowledged'].includes(a.status) &&
         // acknowledgedAt is set when family acknowledgement is marked;
         // old stored alerts (before this field existed) have none.
-        (a.acknowledgedAt === undefined || a.acknowledgedAt === null || typeof a.acknowledgedAt === 'string') &&
+        (a.acknowledgedAt === undefined || a.acknowledgedAt === null || isISODateString(a.acknowledgedAt)) &&
         // sharedVia records HOW it was shared ('share' sheet or 'copy'):
         // copy is not sent, and the UI must never claim otherwise.
         (a.sharedVia === undefined || a.sharedVia === 'share' || a.sharedVia === 'copy') &&
         // createdAt (full datetime) is new; old stored alerts have none.
-        (a.createdAt === undefined || a.createdAt === null || typeof a.createdAt === 'string') &&
+        (a.createdAt === undefined || a.createdAt === null || isISODateString(a.createdAt)) &&
         // i18n params ({ key, vars }) let an alert re-render in the active
         // language; alerts created before this field existed have none and
         // fall back to their stored `text`.
@@ -214,9 +234,13 @@ export function loadJSON(key, fallback, validator) {
     const raw = localStorage.getItem(key)
     if (raw === null) return fallback
     const parsed = JSON.parse(raw)
-    if (validator && !validator(parsed)) return fallback
+    if (validator && !validator(parsed)) {
+      corruptKeys.add(key)
+      return fallback
+    }
     return parsed
   } catch {
+    corruptKeys.add(key)
     return fallback
   }
 }
@@ -263,6 +287,37 @@ export function pruneCheckins(checkins, days = RETENTION_DAYS) {
     if (date >= cutoffKey) out[date] = c
   }
   return out
+}
+
+/**
+ * Keep only the last 90 days of the confirmed symptom summary. The
+ * summary carries a `date` (YYYY-MM-DD, set at confirm); an undated
+ * summary cannot be aged, so it is kept rather than guessed away.
+ */
+export function pruneSymptom(symptom, days = RETENTION_DAYS) {
+  if (!symptom || typeof symptom !== 'object') return null
+  if (typeof symptom.date === 'string' && DATE_RE.test(symptom.date)) {
+    const cutoff = new Date()
+    cutoff.setDate(cutoff.getDate() - days)
+    if (symptom.date < todayKey(cutoff)) return null
+  }
+  return symptom
+}
+
+/**
+ * Stamp legacy alerts that have no createdAt (their age is unknown)
+ * with the load time, so the 90-day prune can age them instead of
+ * keeping them forever. The stamp is written back by the normal
+ * persist effect, so it happens once per alert.
+ */
+export function stampAlerts(alerts, now = new Date()) {
+  if (!Array.isArray(alerts)) return []
+  const stamp = now.toISOString()
+  return alerts.map((a) => {
+    if (!a || typeof a !== 'object') return a
+    if (typeof a.createdAt === 'string' && a.createdAt.length > 0) return a
+    return { ...a, createdAt: stamp }
+  })
 }
 
 /**

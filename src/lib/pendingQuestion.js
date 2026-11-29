@@ -5,7 +5,8 @@ import {
   symptomLabelsFor,
   moodLabelFor,
   translateSince,
-  translateSeverity
+  translateSeverity,
+  capSpokenNames,
 } from './i18n.js'
 
 /**
@@ -75,7 +76,7 @@ export function pendingQuestionText(state, targetLang) {
   }
 
   if (awaitingDoseChoice) {
-    const names = remaining.map((m) => medDisplayName(m, targetLang)).join(', ')
+    const names = capSpokenNames(remaining.map((m) => medDisplayName(m, targetLang)), targetLang)
     return t(targetLang, 'doseWhichOne', { names })
   }
 

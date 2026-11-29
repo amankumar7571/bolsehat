@@ -25,6 +25,13 @@ export function isSpeaking() {
 // Track the timer for the most recent speak() call to ensure it can be cleared.
 let activeTimerId = null
 
+// Generation counter: each speak() starts a new generation. A stale
+// utterance's onend/onerror (fired when a newer speak() cancels it)
+// must NOT fire its own onEnd — that was the auto-listen loop dying
+// after every first turn (the stale onend told the loop the reply had
+// ended while the new utterance was still speaking).
+let speakEpoch = 0
+
 function findVoice(langKey, voices) {
   const prefix = langKey === 'en' ? 'en' : 'hi'
   return voices.find((v) => v.lang && v.lang.toLowerCase().startsWith(prefix)) || null
@@ -88,11 +95,16 @@ export function speak(text, lang = 'hi', onEnd) {
     activeTimerId = null
   }
 
+  const epoch = ++speakEpoch
   let fired = false
   let timerId = null
 
   const done = () => {
     if (fired) return
+    // Superseded by a newer utterance: ignore entirely — do not fire
+    // onEnd and do not touch the shared `speaking` flag, which the
+    // newer utterance owns now.
+    if (epoch !== speakEpoch) return
     fired = true
     if (timerId) clearTimeout(timerId)
     if (activeTimerId === timerId) activeTimerId = null
@@ -108,8 +120,8 @@ export function speak(text, lang = 'hi', onEnd) {
       return false
     }
 
-    // Cancel previous speech. Note: in some browsers this might trigger 
-    // the previous utterance's onend/onerror, which our 'fired' flag handles.
+    // Cancel previous speech. In some browsers this fires the previous
+    // utterance's onend/onerror — the epoch guard in done() ignores it.
     window.speechSynthesis.cancel()
 
     const u = new SpeechSynthesisUtterance(text)

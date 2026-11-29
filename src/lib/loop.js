@@ -11,8 +11,10 @@
 //   speaking: the app is speaking a reply (TTS); never restart listening.
 //   waiting: TTS ended and the loop is live — the app resumes listening
 //     after a short delay (so it does not hear its own speaker output).
-// Actions: 'restart-listen' (resume after TTS), 'show-tap-again'
-//   (loop ended — the UI must show "tap mic to speak again"), 'none'.
+// Actions: 'restart-listen' (resume after TTS), 'none'. A hard error
+// ends the loop silently — the spoken error message itself tells the
+// user to tap the mic again, so there is no separate tap-again action
+// (the old one was dead: no App.jsx call site ever consumed it).
 
 export const LOOP_STATES = {
   IDLE: 'idle',
@@ -55,7 +57,7 @@ export function loopNext(state, event) {
       return { state: LOOP_STATES.IDLE, action: 'none' }
     case 'error': {
       if (state !== LOOP_STATES.LISTENING) return { state, action: 'none' }
-      if (event.kind === 'hard') return { state: LOOP_STATES.IDLE, action: 'show-tap-again' }
+      if (event.kind === 'hard') return { state: LOOP_STATES.IDLE, action: 'none' }
       // Soft error: the app speaks a retry; ttsEnd then resumes the loop.
       return { state: LOOP_STATES.SPEAKING, action: 'none' }
     }

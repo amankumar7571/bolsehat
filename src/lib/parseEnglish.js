@@ -4,9 +4,7 @@
 // ambiguity — "yesterday" and "tomorrow" are distinct words, so there is
 // no kal flow in English mode (kalAmbiguous is always false).
 
-function escapeRegExp(s) {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
+import { escapeRegExp, applyPeriodEn } from './parseShared.js'
 
 /** Lower-case, collapse whitespace. */
 export function normalizeEn(text) {
@@ -139,13 +137,7 @@ export function parseTimeEn(text) {
     let h = parseInt(colon[1], 10)
     const mi = parseInt(colon[2], 10)
     if (h > 23 || mi > 59) return null
-    const suffix = colon[3]
-    if (suffix === 'pm') h = h % 12 + 12
-    else if (suffix === 'am') h = h % 12
-    else if (h <= 12) {
-      if (/\bevening\b|\bnight\b|\bafternoon\b/.test(t)) h = h === 12 ? 12 : h + 12
-      else if (/\bmorning\b/.test(t)) h = h === 12 ? 0 : h
-    }
+    h = applyPeriodEn(h, t, colon[3])
     return `${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}`
   }
   // "half past nine", "quarter past eight", "quarter to nine"
@@ -158,8 +150,7 @@ export function parseTimeEn(text) {
     else if (frac[1] === 'quarter past') mi = 15
     else { h = h - 1; mi = 45 }
     if (h < 0) return null
-    if (/\bevening\b|\bnight\b|\bafternoon\b/.test(t)) h = h === 12 ? 12 : h + 12
-    else if (/\bmorning\b/.test(t) && h === 12) h = 0
+    h = applyPeriodEn(h, t)
     return `${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}`
   }
   // "8 o'clock", "8 am", "8 pm" — the number must sit next to its marker,
@@ -169,12 +160,7 @@ export function parseTimeEn(text) {
     let h = numValueEn(withMarker[1].toLowerCase())
     if (h === null || h > 23) return null
     const marker = withMarker[2].toLowerCase()
-    if (marker === 'pm') h = h % 12 + 12
-    else if (marker === 'am') h = h % 12
-    else if (marker === "o'clock" && h <= 12) {
-      if (/\bevening\b|\bnight\b|\bafternoon\b/.test(t)) h = h === 12 ? 12 : h + 12
-      else if (/\bmorning\b/.test(t)) h = h === 12 ? 0 : h
-    }
+    h = applyPeriodEn(h, t, marker === "o'clock" ? undefined : marker)
     return `${String(h).padStart(2, '0')}:00`
   }
   // "8 in the morning" / "8 in the evening" / "9 at night"
@@ -182,9 +168,7 @@ export function parseTimeEn(text) {
   if (withPeriod) {
     let h = numValueEn(withPeriod[1].toLowerCase())
     if (h === null || h > 12) return null
-    const period = withPeriod[2].toLowerCase()
-    if (period === 'morning') h = h === 12 ? 0 : h
-    else h = h === 12 ? 12 : h + 12
+    h = applyPeriodEn(h, t)
     return `${String(h).padStart(2, '0')}:00`
   }
   return null
@@ -240,7 +224,7 @@ export function parseMoodEn(text) {
   const t = normalizeEn(text)
   // Negated "not bad" is fine (theek) — check it before "bad".
   if (hasAnyWordEn(t, ['not bad', 'so-so', 'okay', 'ok', 'fine', 'alright', 'average', 'decent'])) return 'theek'
-  if (hasAnyWordEn(t, ['bad', 'terrible', 'awful', 'unwell', 'sick', 'not good', 'not well', 'poorly', 'worst'])) return 'kharab'
+  if (hasAnyWordEn(t, ['bad', 'terrible', 'awful', 'unwell', 'sick', 'not good', 'not well', 'poorly', 'worst', 'not great', 'not so good', 'not fine'])) return 'kharab'
   if (hasAnyWordEn(t, ['good', 'great', 'well', 'nice', 'happy', 'wonderful', 'excellent', 'fantastic', 'feeling good', 'felt good'])) return 'accha'
   return null
 }
