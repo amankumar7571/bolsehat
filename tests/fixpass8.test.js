@@ -74,13 +74,18 @@ test('retry: decideRetryKind returns exactly one of the two kinds', () => {
   assert.equal(decideRetryKind('बीपी की गोली ले ली', 'hi'), 'continue')
 })
 
-// --- Bug 1: the listen session keeps the turn alive across pauses. ---
+// --- Bug 1 (fix pass 10): one-shot is the default listen mode. ---
+// Continuous + interim (fix pass 8) never delivered on the user's
+// device: Chrome ended the session every few seconds, and every
+// silent restart re-armed the 8 s fallback timer (so it never fired)
+// and discarded any interim fragment. The pass-7 one-shot behaviour
+// is the default again: a final result finalizes the turn at once.
 
-test('listen: continuous + interim results with a quiet-grace before accepting a turn', () => {
+test('listen: one-shot recognition by default; a final result finalizes the turn at once', () => {
   const fn = appSource.slice(appSource.indexOf('function listen(mode, onResult'), appSource.indexOf('// The handler a resumed listen uses'))
-  assert.ok(fn.includes('recog.continuous = true'), 'the session must stay alive across pauses')
-  assert.ok(fn.includes('recog.interimResults = true'), 'interim results must be enabled')
-  assert.ok(fn.includes('setTimeout(finalize, GRACE_MS)'), 'acceptance must wait for the quiet-grace')
+  assert.ok(fn.includes('recog.continuous = false'), 'one-shot is the default mode')
+  assert.ok(fn.includes('recog.interimResults = false'), 'no interim results in one-shot mode')
+  assert.ok(fn.includes('if (processedFinals > 0) { finalize(); return }'), 'a final result finalizes the turn immediately')
   assert.ok(fn.includes('const finalize = () => {'), 'finalize must exist')
   assert.ok(fn.includes('recog.maxAlternatives = 3'), 'the 3 alternatives stay')
   assert.ok(fn.includes('recog.lang = recogLang'), 'the recognition language must come from the retry override or the active language')
