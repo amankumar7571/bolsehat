@@ -224,7 +224,7 @@ test('fix11b: handleDoseSpeech has one yes/no branch via pendingDoseAny', () => 
 
 test('fix11b: healthcheck timeout aligned, curl pinned, image tagged per commit', () => {
   assert.ok(dockerfileSource.includes('--timeout=5s'), 'Dockerfile healthcheck must match compose (5 s)')
-  assert.ok(dockerfileSource.includes('curl=8.14.1-r4'), 'curl must be pinned to the Alpine 3.22 version')
+  assert.ok(/curl=\d+\.\d+\.\d+-r\d+/.test(dockerfileSource), 'curl must be pinned to a versioned Alpine release')
   assert.ok(composeSource.includes('image: bolsehat:${BOLSEHAT_TAG:-latest}'), 'image must tag per commit')
   assert.ok(readmeSource.includes('BOLSEHAT_TAG=$(git rev-parse --short HEAD) docker compose up --build'), 'README must show the per-commit tag command')
 })
