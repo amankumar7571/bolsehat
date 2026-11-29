@@ -28,8 +28,11 @@ jobs:
         run: npm test
       - name: Lint
         run: npm run lint
+      - name: Install poppler-utils (pdftotext/pdfinfo for the deck check)
+        # NOT preinstalled on the ubuntu-latest runner image — run #45 failed
+        # on the deck check with pdfinfo missing. Install it explicitly.
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils
       - name: Check the deck PDF matches the deck source
-        # poppler-utils (pdftotext/pdfinfo) is preinstalled on ubuntu-latest.
         # Catches fixed-height slide clipping and source/PDF drift.
         run: python3 scripts/check-deck-pdf.py
 
