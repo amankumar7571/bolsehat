@@ -23,7 +23,7 @@ RUN npm run build
 # curl URLs changed together; for a localhost demo image that trade is
 # not worth it. Documented here so it is a decision, not a miss.
 FROM nginx:1.28.2-alpine@sha256:5b4900b042ccfa8b0a73df622c3a60f2322faeb2be800cbee5aa7b44d241649e
-RUN apk add --no-cache curl=8.14.1-r4
+RUN apk add --no-cache curl=8.17.0-r1
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 80
