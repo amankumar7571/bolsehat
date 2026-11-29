@@ -13,7 +13,7 @@
 
 ## Before you record — checklist
 
-- [ ] **Chrome, on laptop/desktop, online.** Voice recognition works only in Chrome/Edge **online** (audio goes to Google's speech service). Firefox will not work for voice. Do not record offline.
+- [ ] **Chrome or Edge, tested on desktop, online.** Voice recognition works only in Chrome/Edge **online** (audio goes to Google's speech service). Firefox will not work for voice. Do not record offline.
 - [ ] **Quiet room.** No fan/TV in the background. Speak slowly, one sentence at a time, pausing ~2 seconds after each line so the app's spoken reply finishes before you speak again.
 - [ ] **Microphone allowed.** Open the app, click the lock icon in the address bar if needed, allow the microphone.
 - [ ] **Fresh start so all three doses show as left.** Open the app in a **fresh Chrome profile** (or clear site data for localhost once) before recording, so the seeded medicines load and today's log is empty. Do **not** press "मेरी सारी जानकारी मिटाइए" — that wipes everything and the seeded list does **not** come back.

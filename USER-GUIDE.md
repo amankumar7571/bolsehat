@@ -6,10 +6,10 @@ BolSehat is a voice-first medicine and symptom companion for elderly Hindi- and 
 
 ## What you need / आपको क्या चाहिए
 
-- Chrome or Edge browser (on laptop/desktop), **online** — voice recognition needs the internet (audio is recognised by Google's speech service in Chrome; it does not work offline, and Firefox has no speech recognition)
+- Chrome or Edge browser (tested on desktop), **online** — voice recognition needs the internet (audio is recognised by Google's speech service in Chrome; it does not work offline, and Firefox has no speech recognition)
 - A microphone — allow it when Chrome asks / माइक की अनुमति दें
 - No account, no password, no keys — nothing to sign up for
-- No Android app yet — the prototype needs desktop Chrome with the tab open; the target user (low-end shared Android phone) has no install path yet
+- No Android app yet — the prototype needs Chrome or Edge with the tab open (tested on desktop); the target user (low-end shared Android phone) has no install path yet
 
 ## How to open it / कैसे खोलें
 
