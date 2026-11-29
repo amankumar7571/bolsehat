@@ -4,6 +4,7 @@ import {
   SYMPTOMS,
   parseSymptom,
   parseTimeFromSpeech,
+  periodDefaultTime,
   parseYesNo,
   extractMedName,
   findMedBySpeech,
@@ -64,6 +65,7 @@ import { pendingQuestionText } from './lib/pendingQuestion.js'
 import { resolveCheckin } from './lib/checkin.js'
 import { pickBestAlternative } from './lib/alternatives.js'
 import { parseWithFallback } from './lib/parseShared.js'
+import { answerGeneralQuestion } from './lib/questions.js'
 
 /**
  * The 20-second listening countdown, isolated in its own component so
@@ -141,6 +143,12 @@ export default function App() {
   const loopModeRef = useRef(null) // conversation mode to resume after TTS
   const listeningRef = useRef(false)
   const voiceFailsRef = useRef(0)
+  // Consecutive unparseable time answers inside ONE add-medicine flow
+  // (fix pass 7): the global voiceFails counter resets on every
+  // successful listen, so it can never count these — without this ref
+  // the app re-asked the identical "what time?" question forever. At
+  // 2 the flow escalates to a suggested time + confirm instead.
+  const addMedTimeFailsRef = useRef(0)
   // --- Latest-state refs for the auto-listen loop (F1) ---
   // Resumed listens are driven by closures registered at mic-tap time
   // (say's onEnd → scheduleResume → tryResume → listen). Those closures
@@ -186,7 +194,10 @@ export default function App() {
   // answers a confirmation instead of stalling it.
   const parseSymptomFor = (text) => (lang === 'en' ? parseSymptomEn(text) : parseSymptom(text))
   const parseYesNoFor = (text) => parseWithFallback(text, lang, parseYesNo, parseYesNoEn)
-  const parseTimeFor = (text) => (lang === 'en' ? parseTimeEn(text) : parseTimeFromSpeech(text))
+  // Time, too: an English answer in Hindi mode ("8 morning") must
+  // parse, and vice versa — the other language's parser is the
+  // fallback when the active one returns null.
+  const parseTimeFor = (text) => parseWithFallback(text, lang, parseTimeFromSpeech, parseTimeEn)
   const extractMedNameFor = (text) => (lang === 'en' ? extractMedNameEn(text) : extractMedName(text))
 
   // Find a medicine by spoken name in EITHER language's display name, so
@@ -662,6 +673,12 @@ export default function App() {
         stopListening(false)
         return
       }
+      // General questions are answered before the flow-specific
+      // handler sees the turn (see handleGeneralQuestion): the
+      // matcher defers to flow inputs, so dose logs, what's-left and
+      // symptoms still reach their own handlers. After the answer,
+      // the normal TTS-end resume re-listens in the same mode.
+      if (handleGeneralQuestion(best)) return
       onResult(best)
     }
     recog.onerror = (event) => {
@@ -758,6 +775,24 @@ export default function App() {
     // Any other unknown mode is a programming error — fall back to the
     // dose flow, never check-in.
     return handleDoseSpeech
+  }
+
+  // General questions ("what medicines do I have", "agli dawa kab
+  // hai") are answered from anywhere — even mid-flow — via the
+  // rule-based layer in src/lib/questions.js. Returns true when it
+  // answered; the caller then skips the flow handler, and the normal
+  // TTS-end resume re-listens in the same mode, so the flow
+  // continues. The language comes from langRef (F1): the answer
+  // must be in the CURRENT language, not the tap-time render's.
+  function handleGeneralQuestion(text) {
+    const answer = answerGeneralQuestion(text, langRef.current, {
+      medicines: meds,
+      todayLog,
+      now: new Date(),
+    })
+    if (!answer) return false
+    say(L(answer.key, answer.vars))
+    return true
   }
 
   // ---------- Dose logging (single helper; save failure is never announced as success) ----------
@@ -1151,9 +1186,30 @@ export default function App() {
     if (pendingMed && !pendingMed.time) {
       const time = parseTimeFor(text)
       if (!time) {
+        // Never repeat the identical question forever (fix pass 7):
+        // the global voiceFails counter resets on every successful
+        // listen, so it never rose here and the big-button fallback
+        // never appeared. Count per flow instead, and escalate on the
+        // 2nd miss: suggest a time (the part of the day the user
+        // named, else morning 08:00) and read it back with the
+        // confirm prompt — the next turn goes through the yes/no
+        // confirm branch, so nothing is saved unconfirmed. The loop
+        // keeps listening after this (voiceFails stays below 2), so
+        // the confirm turn works by voice, and the fallback Yes/No
+        // buttons and the confirm card's mic button work too.
+        registerVoiceFail()
+        addMedTimeFailsRef.current += 1
+        if (addMedTimeFailsRef.current >= 2) {
+          const suggested = periodDefaultTime(text) || '08:00'
+          addMedTimeFailsRef.current = 0
+          setPendingMed({ name: pendingMed.name, time: suggested })
+          say(L('addMedConfirm', { name: pendingMed.name, time: fmtTime(suggested) }))
+          return
+        }
         say(L('addMedAskTime', { name: pendingMed.name }))
         return
       }
+      addMedTimeFailsRef.current = 0
       setPendingMed({ name: pendingMed.name, time })
       say(L('addMedConfirm', { name: pendingMed.name, time: fmtTime(time) }))
       return
@@ -1163,6 +1219,7 @@ export default function App() {
       const yn = parseYesNoFor(text)
       if (yn === 'yes') { confirmAddMed(); return }
       if (yn === 'no') {
+        addMedTimeFailsRef.current = 0
         setPendingMed(null)
         say(L('addMedNo'))
         return
@@ -1192,10 +1249,12 @@ export default function App() {
     }
     if (!time) {
       // Never silently default to 08:00 — ask for the time.
+      addMedTimeFailsRef.current = 0
       setPendingMed({ name, time: null })
       say(L('addMedAskTime2', { name }))
       return
     }
+    addMedTimeFailsRef.current = 0
     setPendingMed({ name, time })
     say(L('addMedConfirm', { name, time: fmtTime(time) }))
   }
@@ -1203,6 +1262,7 @@ export default function App() {
   function confirmAddMed() {
     if (!pendingMed || !pendingMed.time) return
     const { name, time } = pendingMed
+    addMedTimeFailsRef.current = 0
     setPendingMed(null)
     addMed(name, time)
   }
@@ -1369,7 +1429,7 @@ export default function App() {
     if (pendingHelp) { setPendingHelp(false); say(L('helpCancelled')); return }
     if (pendingDose) { setPendingDose(null); setAwaitingDoseChoice(false); say(L('tapConfirmNo')); return }
     if (pendingTapDose) { setPendingTapDose(null); say(L('tapConfirmNo')); return }
-    if (pendingMed) { setPendingMed(null); say(L('addMedNo')); return }
+    if (pendingMed) { addMedTimeFailsRef.current = 0; setPendingMed(null); say(L('addMedNo')); return }
     if (pendingCheckin) { setPendingCheckin(null); say(L('tapConfirmNo')); return }
     if (pendingDelete) { setPendingDelete(null); say(L('tapConfirmNo')); return }
     say(L('fallbackNoPending'))
@@ -1934,7 +1994,7 @@ export default function App() {
             {pendingMed.time ? (
               <>
                 <button className="big-btn yes" onClick={confirmAddMed}>{L('yesCorrect')}</button>
-                <button className="big-btn no" onClick={() => { setPendingMed(null); say(L('addMedNo')) }}>{L('noWrong')}</button>
+                <button className="big-btn no" onClick={() => { addMedTimeFailsRef.current = 0; setPendingMed(null); say(L('addMedNo')) }}>{L('noWrong')}</button>
               </>
             ) : (
               <button className="mic-btn secondary" aria-label={L('addTimeMicAria')} onClick={() => startListen('addmed', 'addmed', handleAddMedSpeech)} disabled={listening === 'addmed'}>
