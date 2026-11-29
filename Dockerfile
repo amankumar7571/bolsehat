@@ -16,7 +16,7 @@ RUN npm run build
 # multi-arch manifest list (amd64 + arm64 + arm + 386 + ppc64le + riscv64
 # + s390x, verified against the Docker Hub registry API).
 # Plain HTTP on port 80 only — this image is a localhost demo; the live
-# URL is served by Netlify over HTTPS. No HSTS/TLS here by design.
+# URL is served by Vercel over HTTPS. No HSTS/TLS here by design.
 # Runs as root — accepted risk, not an oversight: nginx binds port 80,
 # so USER nginx alone would break the bind. Moving the listen port to
 # 8080 would need the compose mapping, the HEALTHCHECK URL and the CI

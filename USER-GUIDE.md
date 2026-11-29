@@ -89,7 +89,7 @@ These are saved on your device (localStorage). You can add your own medicines by
    - "मुझे खाँसी है"
    - or in English: "I have a fever"
    - **Tap the mic once** — after each reply the app listens again on its own, so answer its questions by speaking; do not tap the mic between turns.
-2. The app understands **30 common symptoms** (बुखार, खाँसी, सिर दर्द, पेट दर्द, गैस/एसिडिटी, सीने में दर्द, साँस, चक्कर, उल्टी, घुटने/जोड़ों का दर्द, कमर दर्द, सूजन, सुन्नपन, कब्ज, पेशाब में जलन, नींद नहीं आना, धड़कन तेज होना, खुजली/दाने, कान/आँख की तकलीफ, बीपी/शुगर बढ़ना, ठंड लगना, बलगम, छींक, and more — in English too, e.g. fever, cough, chest pain)
+2. The app understands **35 common symptoms** (बुखार, खाँसी, सिर दर्द, पेट दर्द, गैस/एसिडिटी, सीने में दर्द, साँस, चक्कर, उल्टी, घुटने/जोड़ों का दर्द, कमर दर्द, सूजन, सुन्नपन, कब्ज, पेशाब में जलन, नींद नहीं आना, धड़कन तेज होना, खुजली/दाने, कान/आँख की तकलीफ, बीपी/शुगर बढ़ना, ठंड लगना, बलगम, छींक, and more — in English too, e.g. fever, cough, chest pain)
 3. It usually asks **two** clarifying questions — first "कब से है?" then "कितना तेज़ है?" (हल्का / मध्यम / तेज़). In English mode it asks the same two questions in English. If you said "कल", it asks whether you meant yesterday or tomorrow — then there can be three questions. If your answer does not answer the question, it asks the same question again instead of moving on with a missing answer.
 4. It then shows a structured summary in large text — **symptom, कब से, कितना तेज़** — and speaks it back, and asks: "क्या यह सही है?"
 5. Tap **हाँ** (or say "हाँ" — in English, "Yes") to confirm. **Share and Copy open only after you confirm.** Tap **Share** or **Copy** to send the summary to family or a doctor — after copying, paste it in WhatsApp to family.
