@@ -221,13 +221,18 @@ function romanTimeToDevanagari(t) {
 
 /**
  * Apply the period word (सुबह/दोपहर/शाम/रात) to an hour. The 12 o'clock
- * edge: रात/सुबह 12 = midnight (00), दोपहर/शाम 12 = noon (12). Used by
- * EVERY branch so "रात 12:30" and "रात साढ़े बारह" are both 00:30.
+ * edge: रात/सुबह 12 = midnight (00), दोपहर/शाम 12 = noon (12). Night
+ * hours 1–5 are EARLY MORNING (01:00–05:00, no +12) — "रात 1" is 1 AM,
+ * not 1 PM; only रात 6–11 shift to the evening (+12). शाम/दोपहर keep
+ * +12 for 1–11 (शाम 5 = 17:00, दोपहर 3 = 15:00). Used by EVERY branch
+ * so "रात 12:30" and "रात साढ़े बारह" are both 00:30.
  */
 function applyPeriod(h, t) {
   if (h === 12) return /रात|सुबह/.test(t) ? 0 : 12
   // h === 0 already means midnight (e.g. "पौने एक" → 0:45): never add 12.
-  if (/रात|शाम|दोपहर/.test(t) && h >= 1 && h < 12) return h + 12
+  // रात 1–5 = early morning (as-is); रात 6–11 = evening (+12).
+  if (/रात/.test(t)) return h >= 6 && h < 12 ? h + 12 : h
+  if (/शाम|दोपहर/.test(t) && h >= 1 && h < 12) return h + 12
   if (/सुबह/.test(t) && h === 12) return 0
   return h
 }
@@ -274,7 +279,7 @@ export function parseTimeFromSpeech(text) {
   }
   // "डेढ़ बजे" = 1:30 — "dedh" is one-and-a-half, not half-past a
   // named hour, so it stands alone with no number after it. The
-  // period still shifts it ("रात डेढ़ बजे" = 13:30, by the same
+  // period still shifts it ("रात डेढ़ बजे" = 01:30, by the same
   // convention as "रात 1 बजे"). "आधा" alone is a duration ("आधा
   // घंटा" = half an hour), not a clock time, so it has no branch.
   const dedh = t.match(/(?:^|[^\p{L}\p{M}\p{N}])डेढ़\s*बजे(?![\p{L}\p{M}\p{N}])/u)

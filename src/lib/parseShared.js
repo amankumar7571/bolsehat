@@ -77,7 +77,9 @@ export function parseWithFallback(text, lang, hiFn, enFn) {
  * AM/PM suffix to an hour — the single period-adjustment helper for
  * parseTimeEn, mirroring Hindi applyPeriod. 12 o'clock edges: 12 in
  * the morning/night = 00 (midnight — "12 at night" is midnight, like
- * Hindi "रात 12 बजे"), 12 in the evening/afternoon = 12 (noon). An
+ * Hindi "रात 12 बजे"), 12 in the evening/afternoon = 12 (noon). Night
+ * hours 1–5 are EARLY MORNING (01:00–05:00, no +12) — "night 3" is
+ * 3 AM, not 3 PM; only night 6–11 shift to the evening (+12). An
  * hour already past 12 is returned as-is (a bare "14:30" is never
  * guessed).
  */
@@ -85,7 +87,7 @@ export function applyPeriodEn(h, text, suffix) {
   if (suffix === 'pm') return h % 12 + 12
   if (suffix === 'am') return h % 12
   if (h > 12) return h
-  if (/\bnight\b/.test(text)) return h === 12 ? 0 : h + 12
+  if (/\bnight\b/.test(text)) return h === 12 ? 0 : h >= 6 && h < 12 ? h + 12 : h
   if (/\bevening\b|\bafternoon\b/.test(text)) return h === 12 ? 12 : h + 12
   if (/\bmorning\b/.test(text)) return h === 12 ? 0 : h
   return h
