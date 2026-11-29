@@ -15,7 +15,12 @@ const originalSSU = globalThis.SpeechSynthesisUtterance;
 function setupMocks() {
   globalThis.window = {
     speechSynthesis: {
-      cancel: () => {},
+      // Chrome fires the previous utterance's onend when it is
+      // cancelled — the mock must do the same, or the stale-onend race
+      // is untestable.
+      cancel: () => {
+        if (lastUtterance && lastUtterance.onend) lastUtterance.onend()
+      },
       getVoices: () => [],
       speak: (u) => { lastUtterance = u; }
     }
@@ -127,7 +132,8 @@ test('subsequent speak calls clear previous timers', (t) => {
   let secondCallCount = 0;
 
   speak('First', 'en', () => { firstCallCount++; });
-  // Call speak again immediately
+  // Call speak again immediately — its cancel() fires the first
+  // utterance's onend, which the epoch guard must suppress.
   speak('Second', 'en', () => { secondCallCount++; });
 
   // Advance time
@@ -139,6 +145,31 @@ test('subsequent speak calls clear previous timers', (t) => {
   // but since we call speak() twice, the timer for the first one is replaced.
   assert.strictEqual(firstCallCount, 0, 'First callback should be suppressed or shadowed');
   assert.strictEqual(secondCallCount, 1, 'Second callback should fire once');
+
+  t.mock.timers.reset();
+  teardownMocks();
+});
+
+test('a stale onend from a cancelled utterance never fires its onEnd', (t) => {
+  setupMocks();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+
+  let first = 0;
+  let second = 0;
+
+  speak('First', 'en', () => { first++; });
+  const firstUtterance = lastUtterance;
+  speak('Second', 'en', () => { second++; });
+
+  // The cancel() inside the second speak() already fired the first
+  // utterance's onend — the epoch guard must have suppressed it.
+  assert.strictEqual(first, 0, 'cancel-fired stale onend must not call onEnd');
+  // Even a late onend from the stale utterance is ignored.
+  if (firstUtterance && firstUtterance.onend) firstUtterance.onend();
+  assert.strictEqual(first, 0);
+
+  t.mock.timers.tick(30000);
+  assert.strictEqual(second, 1, 'the current utterance still fires onEnd once');
 
   t.mock.timers.reset();
   teardownMocks();

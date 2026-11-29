@@ -105,6 +105,8 @@ test('English moods', () => {
   assert.equal(parseMoodEn('today was good'), 'accha')
   assert.equal(parseMoodEn('I feel bad'), 'kharab')
   assert.equal(parseMoodEn('I feel not good'), 'kharab')
+  assert.equal(parseMoodEn('I feel not great'), 'kharab')
+  assert.equal(parseMoodEn('I feel not so good'), 'kharab')
   assert.equal(parseMoodEn('okay'), 'theek')
   assert.equal(parseMoodEn('not bad'), 'theek')
   assert.equal(parseMoodEn('I have a fever'), null)

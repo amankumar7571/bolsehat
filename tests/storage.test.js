@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   KEYS,
   loadMeds,
+  loadJSON,
   sanitizeMeds,
   normalizeLog,
   normalizeLogEntry,
@@ -11,9 +12,14 @@ import {
   isValidSymptom,
   isValidAlerts,
   isValidReminded,
+  isISODateString,
   pruneLog,
   pruneCheckins,
   pruneAlerts,
+  pruneSymptom,
+  stampAlerts,
+  clearAllStoredData,
+  corruptKeys,
   RETENTION_DAYS,
   todayKey,
 } from '../src/lib/storage.js'
@@ -100,6 +106,82 @@ test('alerts prune by createdAt; old alerts without one are kept', () => {
     { id: '3', kind: 'x', text: 't', time: '08:00', status: 'pending' },
   ]
   assert.deepEqual(pruneAlerts(alerts).map((a) => a.id), ['2', '3'])
+})
+
+test('alert timestamps must be valid ISO 8601; anything else is damaged data', () => {
+  assert.equal(isISODateString('2026-11-28T12:00:00.000Z'), true)
+  assert.equal(isISODateString('2026-11-28T12:00:00+05:30'), true)
+  assert.equal(isISODateString('2026-11-28 12:00:00'), false)
+  assert.equal(isISODateString('2026-13-01T00:00:00.000Z'), false)
+  assert.equal(isISODateString('not-a-date'), false)
+  assert.equal(isISODateString(null), false)
+  const good = [{ id: '1', kind: 'x', text: 't', time: '08:00', status: 'pending', createdAt: '2026-11-28T12:00:00.000Z', acknowledgedAt: null }]
+  assert.equal(isValidAlerts(good), true)
+  const bad = [{ id: '1', kind: 'x', text: 't', time: '08:00', status: 'acknowledged', createdAt: 'yesterday', acknowledgedAt: '2026-11-28T12:00:00.000Z' }]
+  assert.equal(isValidAlerts(bad), false)
+})
+
+test('damaged storage is tracked so the app never overwrites it with fallback data', () => {
+  const store = mockStorage()
+  corruptKeys.clear()
+  // Absent key: not corruption — nothing stored yet.
+  assert.deepEqual(loadJSON(KEYS.log, {}, isValidLog), {})
+  assert.equal(corruptKeys.has(KEYS.log), false)
+  // Unparseable JSON: corruption.
+  store.set(KEYS.log, '{broken')
+  assert.deepEqual(loadJSON(KEYS.log, {}, isValidLog), {})
+  assert.equal(corruptKeys.has(KEYS.log), true)
+  // Valid JSON, invalid shape: corruption too.
+  corruptKeys.clear()
+  store.set(KEYS.log, JSON.stringify({ '2026-11-28': { bp: '25:00' } }))
+  assert.deepEqual(loadJSON(KEYS.log, {}, isValidLog), {})
+  assert.equal(corruptKeys.has(KEYS.log), true)
+  // Valid data: not corruption.
+  corruptKeys.clear()
+  store.set(KEYS.log, JSON.stringify({ '2026-11-28': { bp: '08:05' } }))
+  assert.deepEqual(loadJSON(KEYS.log, {}, isValidLog), { '2026-11-28': { bp: '08:05' } })
+  assert.equal(corruptKeys.has(KEYS.log), false)
+  // loadMeds: unparseable JSON is corruption; an empty list is a real state.
+  store.set(KEYS.meds, '{broken')
+  assert.deepEqual(loadMeds().map((m) => m.id), ['bp', 'diabetes', 'vitamin'])
+  assert.equal(corruptKeys.has(KEYS.meds), true)
+  corruptKeys.clear()
+  store.set(KEYS.meds, JSON.stringify([]))
+  assert.deepEqual(loadMeds(), [])
+  assert.equal(corruptKeys.has(KEYS.meds), false)
+  corruptKeys.clear()
+  delete globalThis.localStorage
+})
+
+test('symptom summary prunes after 90 days; undated summaries are kept', () => {
+  const old = { symptoms: [], severity: '', since: '', redFlag: false, date: daysAgo(100) }
+  assert.equal(pruneSymptom(old), null)
+  const recent = { symptoms: [], severity: '', since: '', redFlag: false, date: daysAgo(10) }
+  assert.equal(pruneSymptom(recent), recent)
+  const undated = { symptoms: [], severity: '', since: '', redFlag: false }
+  assert.equal(pruneSymptom(undated), undated)
+  assert.equal(pruneSymptom(null), null)
+})
+
+test('legacy alerts without createdAt are stamped so the prune can age them', () => {
+  const now = new Date('2026-11-28T12:00:00Z')
+  const stamped = stampAlerts([
+    { id: '1', kind: 'x', text: 't', time: '08:00', status: 'pending' },
+    { id: '2', kind: 'x', text: 't', time: '08:00', status: 'pending', createdAt: '2026-11-01T00:00:00.000Z' },
+  ], now)
+  assert.equal(stamped[0].createdAt, '2026-11-28T12:00:00.000Z')
+  assert.equal(stamped[1].createdAt, '2026-11-01T00:00:00.000Z')
+  // Stamped alerts are now young enough to survive the 90-day prune.
+  assert.deepEqual(pruneAlerts(stamped).map((a) => a.id), ['1', '2'])
+  assert.deepEqual(stampAlerts('nope'), [])
+})
+
+test('clearAllStoredData removes every BolSehat key', () => {
+  const store = mockStorage()
+  for (const key of Object.values(KEYS)) store.set(key, 'x')
+  clearAllStoredData()
+  for (const key of Object.values(KEYS)) assert.equal(store.has(key), false, `${key} must be removed`)
+  delete globalThis.localStorage
 })
 
 test('reminded shape is validated (the old date:123 hole is closed)', () => {

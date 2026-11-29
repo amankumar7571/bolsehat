@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   parseSymptom, parseTimeFromSpeech, parseYesNo, extractMedName,
-  findMedBySpeech, formatTimeHindi, parseMood, normalizeDigits,
+  findMedBySpeech, normalizeMedName, formatTimeHindi, parseMood, normalizeDigits,
+  isStopCommand,
 } from '../src/lib/parseHindi.js'
 import { todayKey, isValidMeds, isValidLog, pruneLog } from '../src/lib/storage.js'
 
@@ -97,6 +98,20 @@ test('medicine matching by spoken name', () => {
   assert.equal(findMedBySpeech(meds, 'विटामिन ले ली').id, 'vitamin')
 })
 
+test('medicine matching strips English generics — the wrong seed must not win', () => {
+  const meds = [
+    { id: 'bp', name: 'BP tablet', time: '08:00' },
+    { id: 'diabetes', name: 'Diabetes medicine', time: '14:00' },
+    { id: 'vitamin', name: 'Vitamin tablet', time: '21:00' },
+  ]
+  // "tablet"/"medicine" are generic: only the distinctive word may match.
+  assert.equal(findMedBySpeech(meds, 'I took the vitamin tablet').id, 'vitamin')
+  assert.equal(findMedBySpeech(meds, 'I took my BP tablet').id, 'bp')
+  assert.equal(findMedBySpeech(meds, 'I took the diabetes medicine').id, 'diabetes')
+  assert.equal(normalizeMedName('Vitamin tablet'), 'vitamin')
+  assert.equal(normalizeMedName('Diabetes medicine'), 'diabetes')
+})
+
 test('12-hour Hindi time display', () => {
   assert.equal(formatTimeHindi('08:00'), 'सुबह 8:00 बजे')
   assert.equal(formatTimeHindi('14:00'), 'दोपहर 2:00 बजे')
@@ -109,6 +124,24 @@ test('evening check-in moods', () => {
   assert.equal(parseMood('आज ठीक रहा'), 'theek')
   assert.equal(parseMood('आज तबीयत खराब है'), 'kharab')
   assert.equal(parseMood('मुझे बुखार है'), null)
+})
+
+test('mood negations: "अच्छा नहीं" is bad, not good', () => {
+  assert.equal(parseMood('आज अच्छा नहीं रहा'), 'kharab')
+  assert.equal(parseMood('आज ठीक नहीं रहा'), 'kharab')
+  assert.equal(parseMood('आज अच्छा रहा'), 'accha')
+  assert.equal(parseMood('आज बहुत बढ़िया रहा'), 'accha')
+  assert.equal(parseMood('आज ठीक-ठाक रहा'), 'theek')
+})
+
+test('spoken stop command', () => {
+  assert.equal(isStopCommand('रुकिए'), true)
+  assert.equal(isStopCommand('रुक'), true)
+  assert.equal(isStopCommand('रुको'), true)
+  assert.equal(isStopCommand('stop'), true)
+  assert.equal(isStopCommand('Stop listening'), true)
+  assert.equal(isStopCommand('मैंने बीपी की गोली ले ली'), false)
+  assert.equal(isStopCommand('मुझे बुखार है'), false)
 })
 
 test('storage: local (not UTC) date key and shape validation', () => {

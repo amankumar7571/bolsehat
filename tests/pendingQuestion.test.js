@@ -58,6 +58,19 @@ test('awaiting dose choice lists remaining medicines', () => {
   assert.strictEqual(pendingQuestionText(state, 'hi'), "कौन सी दवाई ली — बीपी की गोली, डायबिटीज की दवाई में से कौन सी? कृपया नाम बोलिए।");
 });
 
+test('awaiting dose choice caps the spoken list at 5 names', () => {
+  const six = [BP, DIA, CRO, { id: 'u2', name: 'Paracetamol', time: '10:00' }, { id: 'u3', name: 'Aspirin', time: '11:00' }, { id: 'u4', name: 'Zinc', time: '12:00' }];
+  const state = { ...emptyState, awaitingDoseChoice: true, remaining: six };
+  assert.strictEqual(
+    pendingQuestionText(state, 'en'),
+    "Which medicine did you take — which of BP tablet, Diabetes medicine, Crocin, Paracetamol, Aspirin, and 1 more? Please say the name.",
+  );
+  assert.strictEqual(
+    pendingQuestionText(state, 'hi'),
+    "कौन सी दवाई ली — बीपी की गोली, डायबिटीज की दवाई, Crocin, Paracetamol, Aspirin, और 1 दवाइयाँ में से कौन सी? कृपया नाम बोलिए।",
+  );
+});
+
 test('greeting when nothing is pending', () => {
   assert.strictEqual(pendingQuestionText(emptyState, 'en'), "Hello! I am BolSehat. Record a medicine by speaking, or tell me your symptoms.");
   assert.strictEqual(pendingQuestionText(emptyState, 'hi'), "नमस्ते! मैं बोलसेहत हूँ। बोलकर दवाई दर्ज कीजिए, या लक्षण बताइए।");

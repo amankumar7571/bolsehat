@@ -63,12 +63,15 @@ test('requestNotificationPermission passes the browser answer through', async ()
   delete globalThis.Notification
 })
 
-// Alert acknowledgement carries a timestamp (fix 5).
+// Alert acknowledgement carries a timestamp (fix 5), written as ISO
+// (App.jsx:389). A bare HH:MM is not a format the app writes — it is
+// damaged data, so the validator rejects it.
 test('isValidAlerts accepts acknowledgedAt and old alerts without it', () => {
   const base = { id: 'a', kind: 'missed:x:2026-11-28', text: 't', time: '08:15', status: 'acknowledged' }
   assert.equal(isValidAlerts([base]), true)
-  assert.equal(isValidAlerts([{ ...base, acknowledgedAt: '14:35' }]), true)
+  assert.equal(isValidAlerts([{ ...base, acknowledgedAt: '2026-11-28T14:35:00.000Z' }]), true)
   assert.equal(isValidAlerts([{ ...base, acknowledgedAt: null }]), true)
+  assert.equal(isValidAlerts([{ ...base, acknowledgedAt: '14:35' }]), false)
   assert.equal(isValidAlerts([{ ...base, acknowledgedAt: 1435 }]), false)
   assert.equal(isValidAlerts([{ ...base, status: 'nope' }]), false)
 })

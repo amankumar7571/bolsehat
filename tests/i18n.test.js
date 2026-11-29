@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   STRINGS,
   t,
+  alertDisplayText,
   medDisplayName,
   labelFor,
   symptomLabelsFor,
@@ -10,6 +11,7 @@ import {
   translateSince,
   translateSeverity,
   localeFor,
+  capSpokenNames,
 } from '../src/lib/i18n.js'
 import { KEYS, loadJSON, saveJSON } from '../src/lib/storage.js'
 
@@ -106,4 +108,27 @@ test('time and locale helpers follow the active language', () => {
   assert.equal(formatTimeFor('hi', localTwoPm), 'दोपहर 2:00 बजे')
   assert.equal(localeFor('en'), 'en-IN')
   assert.equal(localeFor('hi'), 'hi-IN')
+})
+
+test('spoken lists cap at 5 names so TTS stays inside its timer', () => {
+  assert.equal(capSpokenNames(['A', 'B'], 'en'), 'A, B')
+  assert.equal(capSpokenNames(['A', 'B', 'C', 'D', 'E'], 'en'), 'A, B, C, D, E')
+  assert.equal(capSpokenNames(['A', 'B', 'C', 'D', 'E', 'F'], 'en'), 'A, B, C, D, E, and 1 more')
+  assert.equal(capSpokenNames(['A', 'B', 'C', 'D', 'E', 'F', 'G'], 'hi'), 'A, B, C, D, E, और 2 दवाइयाँ')
+})
+
+test('alertDisplayText drops unknown symptom keys, never renders them verbatim', () => {
+  const fallback = 'stored summary text'
+  const alert = {
+    text: fallback,
+    i18n: { key: 'redFlagAlert', vars: { symptomKeys: ['bukhaar', 'not-a-symptom'], since: 'today', severity: 'tez' } },
+  }
+  const out = alertDisplayText(alert, 'hi', [])
+  assert.ok(out.includes('बुखार'), 'a known key renders')
+  assert.ok(!out.includes('not-a-symptom'), 'an unknown key never renders verbatim')
+  const allUnknown = {
+    text: fallback,
+    i18n: { key: 'redFlagAlert', vars: { symptomKeys: ['nope', 42] } },
+  }
+  assert.equal(alertDisplayText(allUnknown, 'hi', []), fallback)
 })

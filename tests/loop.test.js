@@ -30,7 +30,7 @@ test('does not restart while speaking', () => {
 test('does not restart after a mic-denied (hard) error', () => {
   const next = loopNext(LOOP_STATES.LISTENING, { type: 'error', kind: 'hard' })
   assert.equal(next.state, LOOP_STATES.IDLE)
-  assert.equal(next.action, 'show-tap-again')
+  assert.equal(next.action, 'none')
   // A later ttsEnd (the error message finishing) must not revive it.
   assert.equal(loopNext(next.state, { type: 'ttsEnd' }).action, 'none')
 })

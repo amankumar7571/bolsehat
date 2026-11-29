@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { alertDisplayText } from '../src/lib/i18n.js'
 import { isValidAlerts } from '../src/lib/storage.js'
-import { weeklyAckSummary } from '../src/lib/alerts.js'
+import { weeklyAckSummary, weeklyVoiceShare } from '../src/lib/alerts.js'
 
 const SEED_BP = { id: 'bp', name: 'बीपी की गोली', time: '08:00', note: 'सुबह' }
 const USER_MED = { id: 'u1', name: 'Crocin', time: '09:00', note: '' }
@@ -154,67 +154,107 @@ test('isValidAlerts accepts the optional i18n field and rejects malformed ones',
   assert.equal(isValidAlerts([{ ...base, i18n: { vars: {} } }]), false)
 })
 
-test('weeklyAckSummary returns null for empty list', () => {
-  assert.equal(weeklyAckSummary([], new Date()), null)
+test('weeklyAckSummary never returns null: empty list is a visible zero', () => {
+  assert.deepEqual(weeklyAckSummary([], new Date()), { total: 0, within10: 0, pct: 0 })
 })
 
-test('weeklyAckSummary returns null when only pending alerts exist in the window', () => {
+test('weeklyAckSummary counts a pending red-flag alert in the denominator', () => {
   const now = new Date('2025-01-01T12:00:00Z')
-  const alerts = [{ id: 1, status: 'pending', createdAt: now.toISOString() }]
-  assert.equal(weeklyAckSummary(alerts, now), null)
+  const alerts = [{ id: 1, kind: 'red-flag', status: 'pending', createdAt: now.toISOString() }]
+  assert.deepEqual(weeklyAckSummary(alerts, now), { total: 1, within10: 0, pct: 0 })
 })
 
-test('weeklyAckSummary ignores legacy HH:MM acknowledgement timestamps', () => {
+test('weeklyAckSummary: the judge-7 case — 1 fast ack + 9 never-acked is 10%, not 100%', () => {
   const now = new Date('2025-01-01T12:00:00Z')
-  const alerts = [{ id: 1, status: 'acknowledged', createdAt: now.toISOString(), acknowledgedAt: '14:35' }]
-  assert.equal(weeklyAckSummary(alerts, now), null)
+  const created = new Date(now.getTime() - 3600000)
+  const alerts = [
+    { id: 1, kind: 'red-flag', status: 'acknowledged', createdAt: created.toISOString(), acknowledgedAt: new Date(created.getTime() + 60000).toISOString() },
+    ...Array.from({ length: 9 }, (_, i) => ({ id: 10 + i, kind: 'red-flag', status: 'pending', createdAt: created.toISOString() })),
+  ]
+  assert.deepEqual(weeklyAckSummary(alerts, now), { total: 10, within10: 1, pct: 10 })
+})
+
+test('weeklyAckSummary ignores non-red-flag alerts entirely', () => {
+  const now = new Date('2025-01-01T12:00:00Z')
+  const created = new Date(now.getTime() - 3600000)
+  const alerts = [
+    { id: 1, kind: 'missed:bp:2025-01-01', status: 'acknowledged', createdAt: created.toISOString(), acknowledgedAt: new Date(created.getTime() + 60000).toISOString() },
+    { id: 2, kind: 'help', status: 'acknowledged', createdAt: created.toISOString(), acknowledgedAt: new Date(created.getTime() + 60000).toISOString() },
+  ]
+  assert.deepEqual(weeklyAckSummary(alerts, now), { total: 0, within10: 0, pct: 0 })
+})
+
+test('weeklyAckSummary counts a legacy HH:MM acknowledgement in the denominator only', () => {
+  const now = new Date('2025-01-01T12:00:00Z')
+  const alerts = [{ id: 1, kind: 'red-flag', status: 'acknowledged', createdAt: now.toISOString(), acknowledgedAt: '14:35' }]
+  assert.deepEqual(weeklyAckSummary(alerts, now), { total: 1, within10: 0, pct: 0 })
 })
 
 test('weeklyAckSummary counts an alert acknowledged 5 minutes after creation', () => {
   const now = new Date('2025-01-01T12:00:00Z')
   const created = new Date(now.getTime() - 3600000) // 1 hour ago
   const acked = new Date(created.getTime() + 300000) // 5 mins after
-  const alerts = [{ id: 1, status: 'acknowledged', createdAt: created.toISOString(), acknowledgedAt: acked.toISOString() }]
-  assert.deepEqual(weeklyAckSummary(alerts, now), { total: 1, measurable: 1, within10: 1, pct: 100 })
+  const alerts = [{ id: 1, kind: 'red-flag', status: 'acknowledged', createdAt: created.toISOString(), acknowledgedAt: acked.toISOString() }]
+  assert.deepEqual(weeklyAckSummary(alerts, now), { total: 1, within10: 1, pct: 100 })
 })
 
 test('weeklyAckSummary counts an alert acknowledged 30 minutes after creation', () => {
   const now = new Date('2025-01-01T12:00:00Z')
   const created = new Date(now.getTime() - 3600000)
   const acked = new Date(created.getTime() + 1800000) // 30 mins after
-  const alerts = [{ id: 1, status: 'acknowledged', createdAt: created.toISOString(), acknowledgedAt: acked.toISOString() }]
-  assert.deepEqual(weeklyAckSummary(alerts, now), { total: 1, measurable: 1, within10: 0, pct: 0 })
+  const alerts = [{ id: 1, kind: 'red-flag', status: 'acknowledged', createdAt: created.toISOString(), acknowledgedAt: acked.toISOString() }]
+  assert.deepEqual(weeklyAckSummary(alerts, now), { total: 1, within10: 0, pct: 0 })
 })
 
 test('weeklyAckSummary includes an alert acknowledged at exactly 10 minutes', () => {
   const now = new Date('2025-01-01T12:00:00Z')
   const created = new Date(now.getTime() - 600000)
   const acked = now
-  const alerts = [{ id: 1, status: 'acknowledged', createdAt: created.toISOString(), acknowledgedAt: acked.toISOString() }]
-  assert.deepEqual(weeklyAckSummary(alerts, now), { total: 1, measurable: 1, within10: 1, pct: 100 })
+  const alerts = [{ id: 1, kind: 'red-flag', status: 'acknowledged', createdAt: created.toISOString(), acknowledgedAt: acked.toISOString() }]
+  assert.deepEqual(weeklyAckSummary(alerts, now), { total: 1, within10: 1, pct: 100 })
 })
 
-test('weeklyAckSummary handles mixed measurable and pending alerts', () => {
+test('weeklyAckSummary handles mixed acknowledged and pending red-flag alerts', () => {
   const now = new Date('2025-01-01T12:00:00Z')
   const t1 = new Date(now.getTime() - 1000)
   const t2 = new Date(now.getTime() - 2000)
   const alerts = [
-    { id: 1, status: 'acknowledged', createdAt: t1.toISOString(), acknowledgedAt: new Date(t1.getTime() + 60000).toISOString() },
-    { id: 2, status: 'acknowledged', createdAt: t2.toISOString(), acknowledgedAt: new Date(t2.getTime() + 900000).toISOString() },
-    { id: 3, status: 'pending', createdAt: now.toISOString() }
+    { id: 1, kind: 'red-flag', status: 'acknowledged', createdAt: t1.toISOString(), acknowledgedAt: new Date(t1.getTime() + 60000).toISOString() },
+    { id: 2, kind: 'red-flag', status: 'acknowledged', createdAt: t2.toISOString(), acknowledgedAt: new Date(t2.getTime() + 900000).toISOString() },
+    { id: 3, kind: 'red-flag', status: 'pending', createdAt: now.toISOString() }
   ]
-  assert.deepEqual(weeklyAckSummary(alerts, now), { total: 3, measurable: 2, within10: 1, pct: 50 })
+  assert.deepEqual(weeklyAckSummary(alerts, now), { total: 3, within10: 1, pct: 33 })
 })
 
 test('weeklyAckSummary excludes alerts created more than 7 days ago', () => {
   const now = new Date('2025-01-10T12:00:00Z')
   const old = new Date('2025-01-01T12:00:00Z')
-  const alerts = [{ id: 1, status: 'acknowledged', createdAt: old.toISOString(), acknowledgedAt: new Date(old.getTime() + 1000).toISOString() }]
-  assert.equal(weeklyAckSummary(alerts, now), null)
+  const alerts = [{ id: 1, kind: 'red-flag', status: 'acknowledged', createdAt: old.toISOString(), acknowledgedAt: new Date(old.getTime() + 1000).toISOString() }]
+  assert.deepEqual(weeklyAckSummary(alerts, now), { total: 0, within10: 0, pct: 0 })
 })
 
 test('weeklyAckSummary excludes alerts with missing createdAt', () => {
   const now = new Date('2025-01-10T12:00:00Z')
-  const alerts = [{ id: 1, status: 'acknowledged', acknowledgedAt: now.toISOString() }]
-  assert.equal(weeklyAckSummary(alerts, now), null)
+  const alerts = [{ id: 1, kind: 'red-flag', status: 'acknowledged', acknowledgedAt: now.toISOString() }]
+  assert.deepEqual(weeklyAckSummary(alerts, now), { total: 0, within10: 0, pct: 0 })
+})
+
+test('weeklyVoiceShare returns null when no medicines are scheduled', () => {
+  assert.equal(weeklyVoiceShare({}, [], new Date()), null)
+  assert.equal(weeklyVoiceShare({}, null, new Date()), null)
+})
+
+test('weeklyVoiceShare counts voice-confirmed doses over 7 days of scheduled doses', () => {
+  const now = new Date('2025-01-08T12:00:00Z')
+  const meds = [{ id: 'bp' }, { id: 'vitamin' }]
+  const log = {
+    '2025-01-08': { bp: { time: '08:00', source: 'voice', createdAt: '2025-01-08T02:30:00.000Z' } },
+    '2025-01-07': { vitamin: { time: '21:00', source: 'tap', createdAt: '2025-01-07T15:30:00.000Z' } },
+    '2025-01-01': { bp: { time: '08:00', source: 'voice', createdAt: '2025-01-01T02:30:00.000Z' } },
+    '2024-12-31': { bp: { time: '08:00', source: 'voice', createdAt: '2024-12-31T02:30:00.000Z' } },
+  }
+  // 2 meds × 7 days = 14 scheduled; 2 voice entries in the window
+  // (the 2025-01-01 voice entry is exactly 7 days back and counts;
+  // the 2024-12-31 one is outside it; the tap entry never counts).
+  assert.deepEqual(weeklyVoiceShare(log, meds, now), { scheduled: 14, voice: 2, pct: 14 })
 })
