@@ -9,12 +9,12 @@ import {
   findMedBySpeech,
   normalizeMedName,
   mergeSymptomDraft,
+  isStopCommand,
 } from './lib/parseHindi.js'
 import {
   parseSymptomEn,
   parseYesNoEn,
   parseTimeEn,
-  parseMoodEn,
   extractMedNameEn,
 } from './lib/parseEnglish.js'
 import {
@@ -29,6 +29,7 @@ import {
   translateSince,
   translateSeverity,
   alertDisplayText,
+  capSpokenNames,
 } from './lib/i18n.js'
 import {
   KEYS,
@@ -47,22 +48,26 @@ import {
   pruneLog,
   pruneCheckins,
   pruneAlerts,
+  pruneSymptom,
+  stampAlerts,
   clearAllStoredData,
   newMedId,
+  corruptKeys,
 } from './lib/storage.js'
 import { SR, srSupported, speak, warmVoices, voiceStatus, isSpeaking } from './lib/speech.js'
 import { loopNext, LOOP_STATES, resumeDecision } from './lib/loop.js'
 import { notifSupported, requestNotificationPermission, fireNotification } from './lib/notifications.js'
-import { weeklyAckSummary } from './lib/alerts.js'
+import { weeklyAckSummary, weeklyVoiceShare } from './lib/alerts.js'
 import { pendingQuestionText } from './lib/pendingQuestion.js'
+import { resolveCheckin } from './lib/checkin.js'
 
 export default function App() {
   const [lang, setLang] = useState(() => loadJSON(KEYS.lang, 'hi', (v) => v === 'hi' || v === 'en'))
   const [meds, setMeds] = useState(() => loadMeds())
   const [log, setLog] = useState(() => pruneLog(normalizeLog(loadJSON(KEYS.log, {}, isValidLog))))
-  const [symptom, setSymptom] = useState(() => loadJSON(KEYS.symptom, null, isValidSymptom))
+  const [symptom, setSymptom] = useState(() => pruneSymptom(loadJSON(KEYS.symptom, null, isValidSymptom)))
   const [checkins, setCheckins] = useState(() => pruneCheckins(loadJSON(KEYS.checkins, {}, isValidCheckins)))
-  const [alerts, setAlerts] = useState(() => pruneAlerts(loadJSON(KEYS.alerts, [], isValidAlerts)))
+  const [alerts, setAlerts] = useState(() => pruneAlerts(stampAlerts(loadJSON(KEYS.alerts, [], isValidAlerts))))
   const [onboarded, setOnboarded] = useState(() => loadJSON(KEYS.onboarded, false, (v) => typeof v === 'boolean'))
   const [reminded, setReminded] = useState(() => loadJSON(KEYS.reminded, { date: '', ids: [] }, isValidReminded))
   const [now, setNow] = useState(() => new Date())
@@ -72,6 +77,10 @@ export default function App() {
   const [heard, setHeard] = useState('')
   const [message, setMessage] = useState(() => t(lang, 'greeting'))
   const [saveFailed, setSaveFailed] = useState(false)
+  // A stored blob was damaged on load (see corruptKeys in storage.js):
+  // the banner says so, and the persist effect below must not overwrite
+  // the damaged blob with fallback data.
+  const [dataDamaged, setDataDamaged] = useState(() => corruptKeys.size > 0)
   const [pendingDose, setPendingDose] = useState(null)
   const [pendingTapDose, setPendingTapDose] = useState(null)
   const [pendingSymptom, setPendingSymptom] = useState(null) // confirmed summary awaiting yes/no
@@ -80,6 +89,7 @@ export default function App() {
   const [pendingCheckin, setPendingCheckin] = useState(null) // { mood } awaiting confirmation
   const [pendingDelete, setPendingDelete] = useState(null) // medicine awaiting in-app delete confirm
   const [pendingWipe, setPendingWipe] = useState(false)
+  const [pendingWipe2, setPendingWipe2] = useState(false) // irreversible erase takes a second confirm
   const [pendingClearLog, setPendingClearLog] = useState(false)
   const [notifExplain, setNotifExplain] = useState(false)
   // Symptom clarifying question, stored as a STRING KEY (not rendered
@@ -93,9 +103,12 @@ export default function App() {
   const [lastLogged, setLastLogged] = useState(null) // { medId, time } — for undo
   const [awaitingDoseChoice, setAwaitingDoseChoice] = useState(false)
   const [voiceFails, setVoiceFails] = useState(0)
+  const [listenLeft, setListenLeft] = useState(20) // seconds left in the 20 s silence timeout, shown while listening
+  const [showAllAlerts, setShowAllAlerts] = useState(false)
   const [notifOn, setNotifOn] = useState(() => loadJSON(KEYS.notif, false, (v) => typeof v === 'boolean'))
   const recogRef = useRef(null)
   const listenTimerRef = useRef(null)
+  const listenCountdownRef = useRef(null)
   const resumeTimerRef = useRef(null)
   const resumeAttemptsRef = useRef(0)
   const copyTimerRef = useRef(null)
@@ -114,7 +127,7 @@ export default function App() {
   const fmtDate = (d) => d.toLocaleDateString(localeFor(lang))
   // Spoken lists cap at 5 names so a 100-medicine day does not become a
   // minutes-long announcement; the rest are counted, not read out.
-  const capSpoken = (names) => names.length <= 5 ? names.join(', ') : `${names.slice(0, 5).join(', ')}, ${L('moreNames', { count: names.length - 5 })}`
+  const capSpoken = (names) => capSpokenNames(names, lang)
   const labelsFor = (list) => symptomLabelsFor(list, lang)
   const sinceText = (s) => translateSince(s, lang)
   const severityText = (s) => translateSeverity(s, lang)
@@ -133,11 +146,6 @@ export default function App() {
     const primary = lang === 'en' ? parseYesNoEn(text) : parseYesNo(text)
     if (primary) return primary
     return lang === 'en' ? parseYesNo(text) : parseYesNoEn(text)
-  }
-  const parseMoodFor = (text) => {
-    const primary = lang === 'en' ? parseMoodEn(text) : parseMood(text)
-    if (primary) return primary
-    return lang === 'en' ? parseMood(text) : parseMoodEn(text)
   }
   const parseTimeFor = (text) => (lang === 'en' ? parseTimeEn(text) : parseTimeFromSpeech(text))
   const extractMedNameFor = (text) => (lang === 'en' ? extractMedNameEn(text) : extractMedName(text))
@@ -170,6 +178,24 @@ export default function App() {
   // Persist (surface save failures instead of silently swallowing them).
   // oxlint-disable-next-line react/set-state-in-effect
   useEffect(() => {
+    // A key loaded from DAMAGED storage must not be overwritten with
+    // fallback data on mount: mark the fallback as already-saved, so
+    // this first persist is a no-op for that key and only a real user
+    // change (which differs from the recorded JSON) saves it later.
+    const currentByKey = {
+      [KEYS.meds]: meds,
+      [KEYS.log]: log,
+      [KEYS.symptom]: symptom,
+      [KEYS.checkins]: checkins,
+      [KEYS.alerts]: alerts,
+      [KEYS.onboarded]: onboarded,
+      [KEYS.reminded]: reminded,
+      [KEYS.notif]: notifOn,
+      [KEYS.lang]: lang,
+    }
+    for (const k of corruptKeys) {
+      if (!(k in lastSavedRef.current)) lastSavedRef.current[k] = JSON.stringify(currentByKey[k])
+    }
     // Evaluated as an array so one failed save cannot short-circuit the rest.
     const results = [
       saveKey(KEYS.meds, meds),
@@ -205,9 +231,22 @@ export default function App() {
       if (typeof cleanup === 'function') cleanup()
       if (recogRef.current) { try { recogRef.current.abort() } catch { /* ignore */ } }
       if (listenTimerRef.current) clearTimeout(listenTimerRef.current)
+      if (listenCountdownRef.current) clearInterval(listenCountdownRef.current)
       if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current)
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
     }
+  }, [])
+
+  // First run: speak the onboarding aloud (non-readers hear the four
+  // steps) — the functional sections stay gated until "start" is tapped.
+  const onboardSpokenRef = useRef(false)
+  // oxlint-disable-next-line react/set-state-in-effect
+  useEffect(() => {
+    if (!onboarded && !onboardSpokenRef.current) {
+      onboardSpokenRef.current = true
+      say(L('onboardSpoken'))
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // 30-second clock tick: "today", missed list and spoken reminders stay fresh.
@@ -244,6 +283,10 @@ export default function App() {
     if (resumeTimerRef.current) { clearTimeout(resumeTimerRef.current); resumeTimerRef.current = null }
   }
 
+  function clearListenCountdown() {
+    if (listenCountdownRef.current) { clearInterval(listenCountdownRef.current); listenCountdownRef.current = null }
+  }
+
   // Resume listening ~600ms after TTS ends, guarded: only if the loop is
   // still waiting, nothing is speaking or listening, and voice has not
   // failed twice (then the big tap buttons take over instead).
@@ -273,6 +316,16 @@ export default function App() {
         resumeTimerRef.current = setTimeout(tryResume, 500)
         return
       case 'end-message':
+        // A newer utterance may have started while we were retrying (a
+        // re-spoken question or a reminder cutting in): never cancel
+        // live speech to announce the loop ended — give it a fresh
+        // budget instead. The TTS fallback timer caps any utterance
+        // at 30 s, so this cannot spin forever.
+        if (isSpeaking() || listeningRef.current) {
+          resumeAttemptsRef.current = 0
+          resumeTimerRef.current = setTimeout(tryResume, 500)
+          return
+        }
         loopEvent({ type: 'stop' })
         loopModeRef.current = null
         setLoopLive(false)
@@ -298,6 +351,10 @@ export default function App() {
 
   function say(text, langOverride) {
     const activeLang = langOverride || lang
+    // A new utterance starts: the resume budget resets, so a question
+    // re-spoken (or a reminder cutting in) is not cut short by retries
+    // spent waiting on the utterance it replaced.
+    resumeAttemptsRef.current = 0
     setMessage(text)
     speak(text, activeLang, () => {
       const action = loopEvent({ type: 'ttsEnd' })
@@ -362,7 +419,9 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
       } else if (nowMinutes >= due + 15) {
         newlyReminded.push(m.id)
         const already = alerts.some((a) => a.kind === `missed:${m.id}:${key}`)
-        if (!already && !isSeedMedId(m.id)) {
+        if (!already) {
+          // No demo-seed exception: the deck promises a dose 15 minutes
+          // overdue creates an in-app alert — for every medicine.
           // oxlint-disable-next-line react/set-state-in-effect
           createAlert(`missed:${m.id}:${key}`, L('missedAlert', { name: dispName(m), time: fmtTime(m.time) }), { key: 'missedAlert', vars: { medId: m.id, time: m.time } })
           missedNow.push(m)
@@ -387,6 +446,7 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
 
   function stopListening(silent) {
     clearResumeTimer()
+    clearListenCountdown()
     if (listenTimerRef.current) { clearTimeout(listenTimerRef.current); listenTimerRef.current = null }
     if (recogRef.current) { try { recogRef.current.abort() } catch { /* ignore */ } }
     recogRef.current = null
@@ -441,21 +501,36 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
         say(L('tapMicAgain'))
       }
     }, 20000)
+    // Listening countdown (seconds left of the 20 s timeout), shown on
+    // screen so the user sees the timeout coming instead of being cut off.
+    if (listenCountdownRef.current) clearInterval(listenCountdownRef.current)
+    setListenLeft(20)
+    listenCountdownRef.current = setInterval(() => setListenLeft((p) => Math.max(0, p - 1)), 1000)
     recog.onresult = (e) => {
       if (sessionIdRef.current !== sessionId) return
       if (listenTimerRef.current) { clearTimeout(listenTimerRef.current); listenTimerRef.current = null }
+      clearListenCountdown()
+      if (recogRef.current === recog) recogRef.current = null
       const best = e.results[0][0].transcript.trim()
       setHeard(best)
       setListening(null)
       listeningRef.current = false
       setVoiceFails(0)
       loopEvent({ type: 'heard' })
+      // Spoken "रुकिए" / "stop" is a stop command in every flow (the
+      // deck promises it): stop the loop instead of treating it as a
+      // no-match (+1 toward the fallback).
+      if (isStopCommand(best)) {
+        stopListening(false)
+        return
+      }
       onResult(best)
     }
     recog.onerror = (event) => {
       if (sessionIdRef.current !== sessionId) return
       if (recogRef.current === recog) recogRef.current = null
       if (listenTimerRef.current) { clearTimeout(listenTimerRef.current); listenTimerRef.current = null }
+      clearListenCountdown()
       setListening(null)
       listeningRef.current = false
       const err = event && event.error ? event.error : ''
@@ -489,13 +564,25 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
       if (sessionIdRef.current !== sessionId) return
       if (recogRef.current === recog) recogRef.current = null
       if (listenTimerRef.current) { clearTimeout(listenTimerRef.current); listenTimerRef.current = null }
+      clearListenCountdown()
       setListening(null)
       listeningRef.current = false
+      // A session that ends with the loop still LISTENING produced no
+      // result and no error (Chrome can end a session silently): treat
+      // it as a soft failure so the loop gets a spoken retry instead of
+      // stranding in LISTENING forever. One-shot queries ('remaining')
+      // have no loop to strand, so they stay silent.
+      if (loopStateRef.current === LOOP_STATES.LISTENING && loopModeRef.current) {
+        registerVoiceFail()
+        loopEvent({ type: 'error', kind: 'soft' })
+        say(L('micGeneric'))
+      }
     }
     try {
       recog.start()
     } catch {
       recogRef.current = null
+      clearListenCountdown()
       setListening(null)
       listeningRef.current = false
       loopEvent({ type: 'stop' })
@@ -510,7 +597,10 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
     if (mode === 'dose') return handleDoseSpeech
     if (mode === 'symptom') return handleSymptomSpeech
     if (mode === 'addmed') return handleAddMedSpeech
-    return handleCheckinSpeech
+    if (mode === 'checkin') return handleCheckinSpeech
+    // 'remaining' never resumes (it is one-shot); any other unknown mode
+    // is a programming error — fall back to the dose flow, never check-in.
+    return handleDoseSpeech
   }
 
   // ---------- Dose logging (single helper; save failure is never announced as success) ----------
@@ -527,14 +617,20 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
     return time
   }
 
-  function undoLastDose() {
-    if (!lastLogged) return
-    const { medId } = lastLogged
+  // Shared dose-removal for both undos (last-dose and per-dose): delete
+  // the entry for today, save, and update state. Returns true on save.
+  function removeDoseFromLog(medId) {
     const day = { ...(log[key] || {}) }
     delete day[medId]
     const next = { ...log, [key]: day }
-    if (saveKey(KEYS.log, next)) {
-      setLog(next)
+    if (!saveKey(KEYS.log, next)) return false
+    setLog(next)
+    return true
+  }
+
+  function undoLastDose() {
+    if (!lastLogged) return
+    if (removeDoseFromLog(lastLogged.medId)) {
       setLastLogged(null)
       say(L('undoDone'))
     } else {
@@ -548,10 +644,7 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
     const day = { ...(log[key] || {}) }
     if (!day[medId]) return
     const med = meds.find((m) => m.id === medId)
-    delete day[medId]
-    const next = { ...log, [key]: day }
-    if (saveKey(KEYS.log, next)) {
-      setLog(next)
+    if (removeDoseFromLog(medId)) {
       if (lastLogged && lastLogged.medId === medId) setLastLogged(null)
       say(L('undoDoseDone', { name: med ? dispName(med) : '' }))
     } else {
@@ -564,7 +657,7 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
     // Awaiting a yes/no on a pending dose? Parse it as a command, never as a new dose.
     if (pendingDose) {
       const yn = parseYesNoFor(text)
-      if (yn === 'yes') { confirmDose('voice'); return }
+      if (yn === 'yes') { confirmPendingDose('voice'); return }
       if (yn === 'no') {
         setPendingDose(null)
         setAwaitingDoseChoice(false)
@@ -577,7 +670,7 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
     }
     if (pendingTapDose) {
       const yn = parseYesNoFor(text)
-      if (yn === 'yes') { confirmTapDose('voice'); return }
+      if (yn === 'yes') { confirmPendingDose('voice'); return }
       if (yn === 'no') {
         setPendingTapDose(null)
         say(L('tapConfirmNo'))
@@ -597,7 +690,7 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
         med = remaining[0]
       } else if (remaining.length > 1) {
         setAwaitingDoseChoice(true)
-        const names = remaining.map((m) => dispName(m)).join(', ')
+        const names = capSpoken(remaining.map((m) => dispName(m)))
         say(L('doseWhichOne', { names }))
         return
       } else {
@@ -619,17 +712,25 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
     say(L('doseConfirmAsk', { name: dispName(med) }))
   }
 
-  function confirmDose(source) {
-    if (!pendingDose) return
-    const med = pendingDose
+  // One canonical dose confirm: whichever pending (voice read-back or
+  // tap) is set, confirm it. The two old handlers differed only in
+  // which state they cleared and which message they spoke.
+  function confirmPendingDose(source) {
+    const med = pendingDose || pendingTapDose
+    if (!med) return
+    const wasTap = !pendingDose && Boolean(pendingTapDose)
+    // Same guard as the voice path: a tap confirm must never overwrite
+    // a dose already logged (e.g. by voice) for the same medicine.
     if (takenIds.has(med.id)) {
       setPendingDose(null)
+      setPendingTapDose(null)
       say(L('doseAlreadyTaken', { name: dispName(med) }))
       return
     }
     setPendingDose(null)
+    setPendingTapDose(null)
     const time = writeDose(med, source)
-    if (time) say(L('doseLogged', { name: dispName(med), time: fmtTime(time) }))
+    if (time) say(wasTap ? L('tapDoseLogged', { name: dispName(med) }) : L('doseLogged', { name: dispName(med), time: fmtTime(time) }))
   }
 
   function requestTapDose(med) {
@@ -637,21 +738,6 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
     setAwaitingDoseChoice(false)
     setPendingTapDose(med)
     say(L('tapDoseAsk', { name: dispName(med) }))
-  }
-
-  function confirmTapDose(source) {
-    if (!pendingTapDose) return
-    const med = pendingTapDose
-    // Same guard as the voice path: a tap confirm must never overwrite
-    // a dose already logged (e.g. by voice) for the same medicine.
-    if (takenIds.has(med.id)) {
-      setPendingTapDose(null)
-      say(L('doseAlreadyTaken', { name: dispName(med) }))
-      return
-    }
-    setPendingTapDose(null)
-    const time = writeDose(med, source)
-    if (time) say(L('tapDoseLogged', { name: dispName(med) }))
   }
 
   function deleteMed(med) {
@@ -831,8 +917,8 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
     if (navigator.share) {
       try {
         await navigator.share({ title: L('summaryTitle'), text: confirmedSummaryText })
-        return
-      } catch { /* user cancelled — fall through to copy */ }
+      } catch { /* user cancelled the share sheet — do nothing, never copy */ }
+      return
     }
     copySummary()
   }
@@ -966,30 +1052,26 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
   }
 
   function handleCheckinSpeech(text) {
-    if (pendingCheckin) {
-      const yn = parseYesNoFor(text)
-      if (yn === 'yes') {
-        const { mood } = pendingCheckin
-        setPendingCheckin(null)
-        recordCheckin(mood)
-        return
-      }
-      if (yn === 'no') {
-        setPendingCheckin(null)
-        say(L('tapConfirmNo'))
-        return
-      }
-      registerVoiceFail()
-      say(L('tapSayYesNo'))
+    // The decision is pure (src/lib/checkin.js) so it is unit-tested;
+    // this function only performs the side effects.
+    const r = resolveCheckin(text, lang, pendingCheckin)
+    if (r.action === 'confirm') {
+      const { mood } = pendingCheckin
+      setPendingCheckin(null)
+      recordCheckin(mood)
       return
     }
-    const mood = parseMoodFor(text)
-    if (!mood) {
-      registerVoiceFail()
-      say(L('checkinNotUnderstood'))
+    if (r.action === 'cancel') {
+      setPendingCheckin(null)
+      say(L('tapConfirmNo'))
       return
     }
-    askCheckin(mood)
+    if (r.action === 'ask') {
+      askCheckin(r.mood)
+      return
+    }
+    registerVoiceFail()
+    say(r.wasPending ? L('tapSayYesNo') : L('checkinNotUnderstood'))
   }
 
   // ---------- Notifications (browser, opt-in) ----------
@@ -1015,12 +1097,18 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
   // ---------- Voice-failure fallback (after 2 failed tries) ----------
   // yes / no answers whatever confirmation is pending; with nothing
   // pending, yes means "yes, I took a medicine" and opens the dose choice.
+  // Priority matches pendingQuestion.js: symptom first, then dose.
+  // A Yes tapped during a symptom clarifying question answers the
+  // question (re-asks it, with its tap buttons on screen) — it never
+  // opens a dose confirm for a medicine never taken.
   function fallbackYes() {
     setVoiceFails(0)
-    if (pendingDose) { confirmDose('tap'); return }
-    if (pendingTapDose) { confirmTapDose('tap'); return }
     if (pendingSymptom) { confirmSymptom(); return }
+    if (awaitingAnswer && symptomQuestion) { say(L(symptomQuestion)); return }
+    if (pendingDose) { confirmPendingDose('tap'); return }
+    if (pendingTapDose) { confirmPendingDose('tap'); return }
     if (pendingMed && pendingMed.time) { confirmAddMed(); return }
+    if (pendingMed && !pendingMed.time) { say(L('addMedAskTime', { name: pendingMed.name })); return }
     if (pendingCheckin) {
       const { mood } = pendingCheckin
       setPendingCheckin(null)
@@ -1039,13 +1127,11 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
     }
     if (remaining.length === 1) { chooseDose(remaining[0]); return }
     setAwaitingDoseChoice(true)
-    say(L('fallbackWhichOne', { names: remaining.map((m) => dispName(m)).join(', ') }))
+    say(L('fallbackWhichOne', { names: capSpoken(remaining.map((m) => dispName(m))) }))
   }
 
   function fallbackNo() {
     setVoiceFails(0)
-    if (pendingDose) { setPendingDose(null); setAwaitingDoseChoice(false); say(L('tapConfirmNo')); return }
-    if (pendingTapDose) { setPendingTapDose(null); say(L('tapConfirmNo')); return }
     if (pendingSymptom) {
       setPendingSymptom(null)
       setSymptomDraft(null)
@@ -1054,6 +1140,17 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
       say(L('symptomConfirmNo'))
       return
     }
+    // "No" to a clarifying question cancels the symptom intake — it is
+    // not a yes/no question, so there is nothing to refuse.
+    if (awaitingAnswer) {
+      setSymptomDraft(null)
+      setAwaitingAnswer(null)
+      setSymptomQuestion('')
+      say(L('symptomConfirmNo'))
+      return
+    }
+    if (pendingDose) { setPendingDose(null); setAwaitingDoseChoice(false); say(L('tapConfirmNo')); return }
+    if (pendingTapDose) { setPendingTapDose(null); say(L('tapConfirmNo')); return }
     if (pendingMed) { setPendingMed(null); say(L('addMedNo')); return }
     if (pendingCheckin) { setPendingCheckin(null); say(L('tapConfirmNo')); return }
     if (pendingDelete) { setPendingDelete(null); say(L('tapConfirmNo')); return }
@@ -1113,6 +1210,7 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
     setNewMedTime('')
     setSymptomText('')
     setPendingWipe(false)
+    setPendingWipe2(false)
     say(L('wipeDone'))
   }
 
@@ -1154,6 +1252,7 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
   const todaysCheckin = checkins[key]
   const pendingAlerts = alerts.filter((a) => a.status === 'pending')
   const weekAck = weeklyAckSummary(alerts, now)
+  const weekVoice = weeklyVoiceShare(log, meds, now)
   const hasSeedMeds = meds.some((m) => isSeedMedId(m.id))
   // voiceStatus() once per render (not three times in one expression).
   const voiceNow = voiceStatus(lang)
@@ -1183,6 +1282,13 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
         </div>
       )}
 
+      {dataDamaged && (
+        <div className="warning" role="alert">
+          {L('dataDamaged')}{' '}
+          <button className="small-btn" onClick={() => setDataDamaged(false)}>{L('dataDamagedDismiss')}</button>
+        </div>
+      )}
+
       {!onboarded && (
         <section className="card onboard">
           <h2>{L('onboardTitle')}</h2>
@@ -1203,6 +1309,7 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
             <p>{L('onboardSharedDevice')}</p>
           </div>
           <button className="big-btn yes" onClick={() => setOnboarded(true)}>{L('onboardStart')}</button>
+          <button className="small-btn" onClick={() => say(L('onboardSpoken'))}>{L('onboardHearAgain')}</button>
         </section>
       )}
 
@@ -1212,15 +1319,19 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
         <p className="spoken-text">{message}</p>
         {heard && <p className="heard">{L('heardPrefix')} “{heard}”</p>}
         {listening && (
-          <p className="listening">{L('listeningText')}</p>
+          <p className="listening">{L('listeningText')} {L('listeningCountdown', { seconds: listenLeft })}</p>
         )}
         {(loopLive || listening) && (
           <button className="stop-btn" onClick={() => stopListening(false)}>{L('stopBtn')}</button>
         )}
       </section>
 
+      {/* Functional sections stay gated until the first-run onboarding
+          is dismissed — the box above is an introduction, not a consent
+          form the app ignores. */}
+      {onboarded && (<>
       {voiceFails >= 2 && (
-        <section className="card onboard" role="alert">
+        <section className="card fallback" role="alert">
           <h2>{L('fallbackTitle')}</h2>
           <p className="hint">{L('fallbackHint')}</p>
           <div className="share-row">
@@ -1239,7 +1350,7 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
           <button className="mic-btn" aria-label={L('doseMicAria')} onClick={() => { setOpenSection('dose'); listen('dose', handleDoseSpeech) }} disabled={listening === 'dose'}>
             {micLabel('dose', L('doseMic'))}
           </button>
-          <button className="section-toggle" onClick={() => setOpenSection(openSection === 'dose' ? null : 'dose')} aria-expanded={openSection === 'dose'}>{openSection === 'dose' ? '▾' : '▸'}</button>
+          <button className="section-toggle" onClick={() => setOpenSection(openSection === 'dose' ? null : 'dose')} aria-expanded={openSection === 'dose'} aria-label={L('sectionToggleAria', { section: L('doseTitle') })}>{openSection === 'dose' ? '▾' : '▸'}</button>
         </div>
         {openSection === 'dose' && (
           <>
@@ -1257,14 +1368,14 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
         {pendingDose && (
           <div className="confirm">
             <p>{L('confirmDoseBefore')}<strong>{dispName(pendingDose)}</strong>{L('confirmDoseAfter')}</p>
-            <button className="big-btn yes" onClick={() => confirmDose('tap')}>{L('yesCorrect')}</button>
+            <button className="big-btn yes" onClick={() => confirmPendingDose('tap')}>{L('yesCorrect')}</button>
             <button className="big-btn no" onClick={() => { setPendingDose(null); say(L('doseConfirmNoTap')) }}>{L('noWrong')}</button>
           </div>
         )}
         {pendingTapDose && (
           <div className="confirm">
             <p>{L('confirmDoseBefore')}<strong>{dispName(pendingTapDose)}</strong>{L('confirmDoseAfter')}</p>
-            <button className="big-btn yes" onClick={() => confirmTapDose('tap')}>{L('yesCorrect')}</button>
+            <button className="big-btn yes" onClick={() => confirmPendingDose('tap')}>{L('yesCorrect')}</button>
             <button className="big-btn no" onClick={() => { setPendingTapDose(null); say(L('tapConfirmNo')) }}>{L('noWrong')}</button>
           </div>
         )}
@@ -1273,33 +1384,6 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
             {L('undoPrefix')}{' '}
             <button className="small-btn" onClick={undoLastDose}>{L('undoBtn')}</button>
           </p>
-        )}
-          </>
-        )}
-      </section>
-
-      {/* Flow B — what's left today */}
-      <section className="card">
-        <div className="section-head">
-          <h2>{L('remainingTitle')}</h2>
-          <button className="mic-btn secondary" aria-label={L('remainingMicAria')} onClick={() => { setOpenSection('remaining'); listen('remaining', () => handleRemaining()) }} disabled={listening === 'remaining'}>
-            {micLabel('remaining', L('remainingMic'))}
-          </button>
-          <button className="section-toggle" onClick={() => setOpenSection(openSection === 'remaining' ? null : 'remaining')} aria-expanded={openSection === 'remaining'}>{openSection === 'remaining' ? '▾' : '▸'}</button>
-        </div>
-        {openSection === 'remaining' && (
-          <>
-            <p className="hint">{L('remainingHint')}</p>
-            <button className="big-btn" onClick={handleRemaining}>{L('remainingBtn')}</button>
-        <button className="big-btn" onClick={() => { if (notifOn) { setNotifOn(false); say(L('notifOff')) } else { setNotifExplain(true) } }}>
-          {notifOn ? L('notifOnBtn') : L('notifOffBtn')}
-        </button>
-        {notifExplain && !notifOn && (
-          <div className="confirm">
-            <p>{L('notifExplain')}</p>
-            <button className="big-btn yes" onClick={() => { setNotifExplain(false); enableNotifications() }}>{L('notifExplainUnderstand')}</button>
-            <button className="big-btn no" onClick={() => setNotifExplain(false)}>{L('notifExplainCancel')}</button>
-          </div>
         )}
         {meds.length === 0 ? (
           <p className="hint">{L('noMeds')}</p>
@@ -1335,8 +1419,35 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
             <button className="big-btn no" onClick={() => { setPendingDelete(null); say(L('tapConfirmNo')) }}>{L('fallbackNo')}</button>
           </div>
         )}
+          </>
+        )}
+      </section>
+
+      {/* Flow B — what's left today */}
+      <section className="card">
+        <div className="section-head">
+          <h2>{L('remainingTitle')}</h2>
+          <button className="mic-btn secondary" aria-label={L('remainingMicAria')} onClick={() => { setOpenSection('remaining'); listen('remaining', () => handleRemaining()) }} disabled={listening === 'remaining'}>
+            {micLabel('remaining', L('remainingMic'))}
+          </button>
+          <button className="section-toggle" onClick={() => setOpenSection(openSection === 'remaining' ? null : 'remaining')} aria-expanded={openSection === 'remaining'} aria-label={L('sectionToggleAria', { section: L('remainingTitle') })}>{openSection === 'remaining' ? '▾' : '▸'}</button>
+        </div>
+        {openSection === 'remaining' && (
+          <>
+            <p className="hint">{L('remainingHint')}</p>
+            <button className="big-btn" onClick={handleRemaining}>{L('remainingBtn')}</button>
+        <button className="big-btn" onClick={() => { if (notifOn) { setNotifOn(false); say(L('notifOff')) } else { setNotifExplain(true) } }}>
+          {notifOn ? L('notifOnBtn') : L('notifOffBtn')}
+        </button>
+        {notifExplain && !notifOn && (
+          <div className="confirm">
+            <p>{L('notifExplain')}</p>
+            <button className="big-btn yes" onClick={() => { setNotifExplain(false); enableNotifications() }}>{L('notifExplainUnderstand')}</button>
+            <button className="big-btn no" onClick={() => setNotifExplain(false)}>{L('notifExplainCancel')}</button>
+          </div>
+        )}
         {missed.length > 0 && (
-          <p className="missed">{L('missedText', { names: missed.map((m) => dispName(m)).join(', ') })}</p>
+          <p className="missed">{L('missedText', { names: capSpoken(missed.map((m) => dispName(m))) })}</p>
         )}
           </>
         )}
@@ -1349,7 +1460,7 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
           <button className="mic-btn" aria-label={L('symptomMicAria')} onClick={() => { setOpenSection('symptom'); listen('symptom', handleSymptomSpeech) }} disabled={listening === 'symptom'}>
             {micLabel('symptom', L('symptomMic'))}
           </button>
-          <button className="section-toggle" onClick={() => setOpenSection(openSection === 'symptom' ? null : 'symptom')} aria-expanded={openSection === 'symptom'}>{openSection === 'symptom' ? '▾' : '▸'}</button>
+          <button className="section-toggle" onClick={() => setOpenSection(openSection === 'symptom' ? null : 'symptom')} aria-expanded={openSection === 'symptom'} aria-label={L('sectionToggleAria', { section: L('symptomTitle') })}>{openSection === 'symptom' ? '▾' : '▸'}</button>
         </div>
         {openSection === 'symptom' && (
           <>
@@ -1371,6 +1482,27 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
         {symptomQuestion && (
           <div className="question">
             <p>❓ {L(symptomQuestion)}</p>
+            {awaitingAnswer === 'since' && (
+              <div className="share-row">
+                <button className="big-btn" onClick={() => handleSymptomSpeech(L('ansSinceToday'))}>{L('ansSinceToday')}</button>
+                <button className="big-btn" onClick={() => handleSymptomSpeech(L('ansSinceYesterday'))}>{L('ansSinceYesterday')}</button>
+                <button className="big-btn" onClick={() => handleSymptomSpeech(L('ansSince2Days'))}>{L('ansSince2Days')}</button>
+                <button className="big-btn" onClick={() => handleSymptomSpeech(L('ansSince1Week'))}>{L('ansSince1Week')}</button>
+              </div>
+            )}
+            {awaitingAnswer === 'kal' && (
+              <div className="share-row">
+                <button className="big-btn" onClick={() => handleSymptomSpeech(L('ansKalPast'))}>{L('ansKalPast')}</button>
+                <button className="big-btn" onClick={() => handleSymptomSpeech(L('ansKalFuture'))}>{L('ansKalFuture')}</button>
+              </div>
+            )}
+            {awaitingAnswer === 'severity' && (
+              <div className="share-row">
+                <button className="big-btn mood-btn-accha" onClick={() => handleSymptomSpeech(L('ansSeverityMild'))}>{L('ansSeverityMild')}</button>
+                <button className="big-btn mood-btn-theek" onClick={() => handleSymptomSpeech(L('ansSeverityMedium'))}>{L('ansSeverityMedium')}</button>
+                <button className="big-btn mood-btn-kharab" onClick={() => handleSymptomSpeech(L('ansSeverityStrong'))}>{L('ansSeverityStrong')}</button>
+              </div>
+            )}
             <button className="mic-btn secondary" aria-label={L('symptomAnswerMicAria')} onClick={() => listen('symptom', handleSymptomSpeech)} disabled={listening === 'symptom'}>
               {micLabel('symptom', L('symptomAnswerMic'))}
             </button>
@@ -1419,7 +1551,7 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
           <button className="mic-btn secondary" aria-label={L('checkinMicAria')} onClick={() => { setOpenSection('checkin'); listen('checkin', handleCheckinSpeech) }} disabled={listening === 'checkin'}>
             {micLabel('checkin', L('checkinMic'))}
           </button>
-          <button className="section-toggle" onClick={() => setOpenSection(openSection === 'checkin' ? null : 'checkin')} aria-expanded={openSection === 'checkin'}>{openSection === 'checkin' ? '▾' : '▸'}</button>
+          <button className="section-toggle" onClick={() => setOpenSection(openSection === 'checkin' ? null : 'checkin')} aria-expanded={openSection === 'checkin'} aria-label={L('sectionToggleAria', { section: L('checkinTitle') })}>{openSection === 'checkin' ? '▾' : '▸'}</button>
         </div>
         {openSection === 'checkin' && (
           <>
@@ -1448,17 +1580,21 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
         <div className="section-head">
           <h2>{L('alertsTitle')}</h2>
           {pendingAlerts.length > 0 && <span className="alert-badge">{pendingAlerts.length}</span>}
-          <button className="section-toggle" onClick={() => setOpenSection(openSection === 'alerts' ? null : 'alerts')} aria-expanded={openSection === 'alerts'}>{openSection === 'alerts' ? '▾' : '▸'}</button>
+          <button className="section-toggle" onClick={() => setOpenSection(openSection === 'alerts' ? null : 'alerts')} aria-expanded={openSection === 'alerts'} aria-label={L('sectionToggleAria', { section: L('alertsTitle') })}>{openSection === 'alerts' ? '▾' : '▸'}</button>
         </div>
         {openSection === 'alerts' && (
           <>
             <p className="hint">{L('alertsHint')}</p>
-            {weekAck && (<p className="log-line">{L('weekAckSummary', { measurable: weekAck.measurable, within10: weekAck.within10, pct: weekAck.pct })}</p>)}
+            {weekAck.total > 0 ? (
+              <p className="log-line">{L('weekAckSummary', { total: weekAck.total, within10: weekAck.within10, pct: weekAck.pct })}</p>
+            ) : (
+              <p className="log-line">{L('weekAckNone')}</p>
+            )}
         {alerts.length === 0 ? (
           <p className="log-line">{L('alertsEmpty')}</p>
         ) : (
           <ul className="med-list">
-            {alerts.slice(0, 5).map((a) => (
+            {alerts.slice(0, showAllAlerts ? alerts.length : 5).map((a) => (
               <li key={a.id} className="pending">
                 <span><strong>{fmtTime(a.time)}</strong> — {alertText(a)}</span>
                 <span className="med-actions">
@@ -1471,7 +1607,12 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
             ))}
           </ul>
         )}
-        {alerts.length > 5 && (<p className="log-line">{L('alertsShowing', { shown: 5, total: alerts.length })}</p>)}
+        {alerts.length > 5 && (
+          <p className="log-line">
+            {L('alertsShowing', { shown: showAllAlerts ? alerts.length : 5, total: alerts.length })}{' '}
+            <button className="small-btn" onClick={() => setShowAllAlerts(!showAllAlerts)}>{showAllAlerts ? L('alertsShowLess') : L('alertsShowAll')}</button>
+          </p>
+        )}
         {pendingAlerts.length > 0 && (
           <p className="missed">{pendingAlerts.length === 1 ? L('alertsPendingOne') : L('alertsPendingMany', { count: pendingAlerts.length })}</p>
         )}
@@ -1486,7 +1627,7 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
           <button className="mic-btn secondary" aria-label={L('addMicAria')} onClick={() => { setOpenSection('addmed'); listen('addmed', handleAddMedSpeech) }} disabled={listening === 'addmed'}>
             {micLabel('addmed', L('addMic'))}
           </button>
-          <button className="section-toggle" onClick={() => setOpenSection(openSection === 'addmed' ? null : 'addmed')} aria-expanded={openSection === 'addmed'}>{openSection === 'addmed' ? '▾' : '▸'}</button>
+          <button className="section-toggle" onClick={() => setOpenSection(openSection === 'addmed' ? null : 'addmed')} aria-expanded={openSection === 'addmed'} aria-label={L('sectionToggleAria', { section: L('addTitle') })}>{openSection === 'addmed' ? '▾' : '▸'}</button>
         </div>
         {openSection === 'addmed' && (
           <>
@@ -1508,7 +1649,12 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
         )}
         <div className="type-fallback">
           <input type="text" value={newMedName} onChange={(e) => setNewMedName(e.target.value)} placeholder={L('addNamePlaceholder')} aria-label={L('addNameAria')} maxLength={100} />
-          <input type="time" value={newMedTime} onChange={(e) => setNewMedTime(e.target.value)} aria-label={L('addTimeAria')} required />
+          <label htmlFor="add-time">{L('addTimeLabel')}</label>
+          <input id="add-time" type="time" value={newMedTime} onChange={(e) => setNewMedTime(e.target.value)} aria-label={L('addTimeAria')} required />
+          <span className="hint">{L('addTimeChipsLabel')}</span>
+          <button className="small-btn" onClick={() => setNewMedTime('08:00')}>{fmtTime('08:00')}</button>
+          <button className="small-btn" onClick={() => setNewMedTime('14:00')}>{fmtTime('14:00')}</button>
+          <button className="small-btn" onClick={() => setNewMedTime('21:00')}>{fmtTime('21:00')}</button>
           <button className="big-btn" disabled={!newMedName.trim() || !newMedTime} onClick={() => { if (newMedName.trim() && newMedTime) setPendingMed({ name: newMedName.trim(), time: newMedTime }) }}>{L('addBtn')}</button>
         </div>
           </>
@@ -1519,12 +1665,13 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
       <section className="card">
         <div className="section-head">
           <h2>{L('logTitle', { date: fmtDate(now) })}</h2>
-          <button className="section-toggle" onClick={() => setOpenSection(openSection === 'log' ? null : 'log')} aria-expanded={openSection === 'log'}>{openSection === 'log' ? '▾' : '▸'}</button>
+          <button className="section-toggle" onClick={() => setOpenSection(openSection === 'log' ? null : 'log')} aria-expanded={openSection === 'log'} aria-label={L('sectionToggleAria', { section: L('logTitle') })}>{openSection === 'log' ? '▾' : '▸'}</button>
         </div>
         {openSection === 'log' && (
           <>
             <p className="log-line">{L('logTaken', { taken: takenIds.size, total: meds.length })}</p>
         <p className="log-line">{L('logRemaining', { remaining: remaining.length })}</p>
+        {weekVoice && (<p className="log-line">{L('weekVoiceShare', { voice: weekVoice.voice, scheduled: weekVoice.scheduled, pct: weekVoice.pct })}</p>)}
         {meds.map((m) => {
           const taken = takenIds.has(m.id)
           return (
@@ -1559,16 +1706,25 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
         <p>{L('footerPrivacy')}</p>
         <p>{L('footerMedical')}</p>
         <p>{L('footerSharedDevice')}</p>
+        <p><b>{L('footerPrototype')}</b></p>
         <p><button className="small-btn danger" onClick={() => setPendingWipe(true)}>{L('wipeBtn')}</button></p>
         {pendingWipe && (
           <div className="confirm">
             <p>{L('wipeConfirmAsk')}</p>
-            <button className="big-btn yes" onClick={wipeAllData}>{L('fallbackYes')}</button>
+            <button className="big-btn yes" onClick={() => { setPendingWipe(false); setPendingWipe2(true) }}>{L('fallbackYes')}</button>
             <button className="big-btn no" onClick={() => setPendingWipe(false)}>{L('fallbackNo')}</button>
+          </div>
+        )}
+        {pendingWipe2 && (
+          <div className="confirm">
+            <p>{L('wipeConfirmAsk2')}</p>
+            <button className="big-btn yes" onClick={wipeAllData}>{L('fallbackYes')}</button>
+            <button className="big-btn no" onClick={() => setPendingWipe2(false)}>{L('fallbackNo')}</button>
           </div>
         )}
         <p>{L('voicePrefix')}{voiceNow === 'hindi' || voiceNow === 'english' ? L('voiceReady') : voiceNow === 'fallback' ? L('voiceFallback') : L('voiceNone')}</p>
       </footer>
+      </>)}
     </div>
   )
 }

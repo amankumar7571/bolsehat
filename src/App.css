@@ -55,16 +55,19 @@ body {
 .spoken-text { font-size: 1.9rem; font-weight: 700; margin: 0; line-height: 1.4; }
 .heard { font-size: 1.3rem; margin: 12px 0 0; opacity: 0.95; }
 .listening { font-size: 1.4rem; margin: 12px 0 0; animation: pulse 1s infinite alternate; }
-@keyframes pulse { from { opacity: 0.6; } to { opacity: 1; } }
+@keyframes pulse { from { opacity: 0.85; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   .listening { animation: none; }
   * { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
 }
 
-/* Visible keyboard focus — every interactive element. */
+/* Visible keyboard focus — every interactive element. A white inner
+   ring + black outer ring passes 3:1 on the red and blue buttons AND
+   on the white page (a single orange outline fails ~1.5:1 on red). */
 button:focus-visible, input:focus-visible, a:focus-visible {
-  outline: 4px solid #ff8f00;
+  outline: 4px solid #fff;
   outline-offset: 3px;
+  box-shadow: 0 0 0 7px #1a1a1a;
 }
 
 .subhead { margin-top: 22px; }
@@ -125,7 +128,7 @@ button:focus-visible, input:focus-visible, a:focus-visible {
   margin: 8px 0;
 }
 .mic-btn.secondary { background: #1565c0; }
-.mic-btn:disabled { opacity: 0.6; cursor: wait; }
+.mic-btn:disabled { opacity: 0.85; cursor: wait; }
 
 .big-btn {
   font-size: 1.5rem;
@@ -137,7 +140,7 @@ button:focus-visible, input:focus-visible, a:focus-visible {
 }
 .big-btn.yes { background: #2e7d32; }
 .big-btn.no { background: #616161; }
-.big-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.big-btn:disabled { opacity: 0.85; cursor: not-allowed; }
 
 /* Evening check-in moods: three distinct colours. Good is green, okay is
    a distinct blue (not grey, not disabled-looking), bad is red. */
@@ -241,17 +244,12 @@ button:focus-visible, input:focus-visible, a:focus-visible {
 
 /* --- v2 additions (10-judge rebuild) --- */
 
-/* Visible keyboard focus — elders/helpers tabbing through the app. */
-button:focus-visible, input:focus-visible {
-  outline: 4px solid #e65100;
-  outline-offset: 3px;
-}
-
 .stop-btn {
   font-family: inherit;
   font-size: 1.4rem;
   font-weight: 700;
   padding: 12px 20px;
+  min-height: 56px;
   border-radius: 12px;
   border: none;
   background: #fff;
