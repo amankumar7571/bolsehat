@@ -1867,6 +1867,15 @@ export default function App() {
     setCheckins({})
     setAlerts([])
     setOnboarded(null)
+    // Share consent is reset too (fix pass 14): clearAllStoredData
+    // already removed the persisted record, but the in-memory state
+    // and the per-session ref would otherwise survive — the persist
+    // effect would re-save the old record and the next share in the
+    // same session would skip the confirm. A pending share action is
+    // cleared as well: it references pre-wipe data.
+    setShareConsent(null)
+    shareConfirmedRef.current = false
+    setShareConfirm(null)
     setReminded({ date: '', ids: [] })
     setNotifOn(false)
     setLastLogged(null)
