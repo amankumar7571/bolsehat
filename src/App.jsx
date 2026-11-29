@@ -611,9 +611,13 @@ export default function App() {
         loopEvent({ type: 'error', kind: 'soft' })
       }
       if (err === 'not-allowed' || err === 'service-not-allowed') {
-        say(L('micDenied'))
+        // Hard error ends the loop — the spoken error must itself tell
+        // the user to tap the mic again, or a voice-only user hears
+        // "try again", speaks again, and nothing happens. The mic
+        // buttons stay enabled (listening is null), so the tap works.
+        say(`${L('micDenied')} ${L('tapMicAgain')}`)
       } else if (err === 'audio-capture') {
-        say(L('micMissing'))
+        say(`${L('micMissing')} ${L('tapMicAgain')}`)
       } else if (err === 'network') {
         say(L('micNetwork'))
       } else if (err === 'language-not-supported') {
@@ -1534,7 +1538,7 @@ export default function App() {
               ))}
             </div>
             {remaining.length > 5 && !showAllDoseChoice && (
-              <button className="small-btn" onClick={() => setShowAllDoseChoice(true)}>{L('alertsShowAll')} ({remaining.length})</button>
+              <button className="small-btn" onClick={() => setShowAllDoseChoice(true)}>{L('doseChoiceShowAll')} ({remaining.length})</button>
             )}
           </div>
         )}
@@ -1593,7 +1597,7 @@ export default function App() {
       <section className="card">
         <div className="section-head">
           <h2>{L('remainingTitle')}</h2>
-          <button className="mic-btn secondary" aria-label={L('remainingMicAria')} onClick={() => startListen('remaining', 'remaining', () => handleRemaining())} disabled={listening === 'remaining'}>
+          <button className="mic-btn secondary" aria-label={L('remainingMicAria')} onClick={() => startListen('remaining', 'remaining', handleRemainingSpeech)} disabled={listening === 'remaining'}>
             {micLabel('remaining', L('remainingMic'))}
           </button>
           <button className="section-toggle" onClick={() => toggleSection('remaining')} aria-expanded={openSection === 'remaining'} aria-label={L('sectionToggleAria', { section: L('remainingTitle') })}>{openSection === 'remaining' ? '▾' : '▸'}</button>
