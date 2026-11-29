@@ -8,10 +8,37 @@ on:
   workflow_dispatch:
 
 jobs:
+  # The missing-import bug (parseMood used, never imported) shipped green
+  # because CI ran no tests or lint — only the Docker gate. This job runs
+  # first and the Docker job needs it, so a broken build never reaches
+  # the container check.
+  test-lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install dependencies
+        run: npm ci
+      - name: Build
+        run: npm run build
+      - name: Test
+        run: npm test
+      - name: Lint
+        run: npm run lint
+      - name: Check the deck PDF matches the deck source
+        # poppler-utils (pdftotext/pdfinfo) is preinstalled on ubuntu-latest.
+        # Catches fixed-height slide clipping and source/PDF drift.
+        run: python3 scripts/check-deck-pdf.py
+
   docker-compose-up:
     runs-on: ubuntu-latest
+    needs: test-lint
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Build and start with docker compose
         run: docker compose up -d --build
       - name: Wait for the app to respond
@@ -47,24 +74,44 @@ jobs:
           echo "Content-Encoding for $ASSET: $ENCODING"
           echo "$ENCODING" | grep -qi "gzip" || { echo "JS asset is NOT gzipped"; exit 1; }
           echo "JS asset is gzipped OK"
+          # The document and the CSS are over the 1024-byte gzip floor too.
+          DOC_ENCODING=$(curl -fsS -H "Accept-Encoding: gzip" -o /dev/null -D - http://localhost:8080/ | grep -i "^Content-Encoding:" | tr -d '\r')
+          echo "Content-Encoding for /: $DOC_ENCODING"
+          echo "$DOC_ENCODING" | grep -qi "gzip" || { echo "Document is NOT gzipped"; exit 1; }
+          CSS=$(curl -fsS http://localhost:8080/ | grep -o '/assets/index-[^"]*\.css' | head -n 1)
+          CSS_ENCODING=$(curl -fsS -H "Accept-Encoding: gzip" -o /dev/null -D - "http://localhost:8080$CSS" | grep -i "^Content-Encoding:" | tr -d '\r')
+          echo "Content-Encoding for $CSS: $CSS_ENCODING"
+          echo "$CSS_ENCODING" | grep -qi "gzip" || { echo "CSS asset is NOT gzipped"; exit 1; }
+          echo "Document and CSS are gzipped OK"
       - name: Verify security headers on the document and an asset
         run: |
           echo "Checking headers for document (index.html)"
           HEADERS_DOC=$(curl -fsS -D - -o /dev/null http://localhost:8080/)
-          for H in "X-Frame-Options" "X-Content-Type-Options" "Referrer-Policy" "Content-Security-Policy"; do
+          for H in "X-Frame-Options" "X-Content-Type-Options" "Referrer-Policy" "Content-Security-Policy" "Permissions-Policy"; do
             echo "$HEADERS_DOC" | grep -qi "^$H:" || { echo "Missing $H on /"; exit 1; }
           done
           
           ASSET=$(curl -fsS http://localhost:8080/ | grep -o '/assets/index-[^"]*\.js' | head -n 1)
           echo "Checking headers for asset: $ASSET"
           HEADERS_ASSET=$(curl -fsS -D - -o /dev/null "http://localhost:8080$ASSET")
-          for H in "X-Frame-Options" "X-Content-Type-Options" "Referrer-Policy" "Content-Security-Policy"; do
+          for H in "X-Frame-Options" "X-Content-Type-Options" "Referrer-Policy" "Content-Security-Policy" "Permissions-Policy"; do
             echo "$HEADERS_ASSET" | grep -qi "^$H:" || { echo "Missing $H on $ASSET"; exit 1; }
           done
           echo "Security headers verified on both document and asset"
+      - name: Verify Cache-Control and the SPA fallback
+        run: |
+          DOC_CC=$(curl -fsS -D - -o /dev/null http://localhost:8080/ | grep -i "^Cache-Control:" | tr -d '\r')
+          echo "Cache-Control for /: $DOC_CC"
+          echo "$DOC_CC" | grep -qi "no-cache" || { echo "Document is not no-cache"; exit 1; }
+          ASSET=$(curl -fsS http://localhost:8080/ | grep -o '/assets/index-[^"]*\.js' | head -n 1)
+          ASSET_CC=$(curl -fsS -D - -o /dev/null "http://localhost:8080$ASSET" | grep -i "^Cache-Control:" | tr -d '\r')
+          echo "Cache-Control for $ASSET: $ASSET_CC"
+          echo "$ASSET_CC" | grep -qi "public, immutable" || { echo "Asset is not public, immutable"; exit 1; }
+          curl -fsS http://localhost:8080/some-route | grep -q "बोलसेहत" || { echo "SPA fallback did not serve index.html"; exit 1; }
+          echo "Cache-Control and SPA fallback OK"
       - name: Dependency audit (informational — must not fail the Docker gate)
         continue-on-error: true
-        run: npm audit || true
+        run: npm audit --audit-level=high
       - name: Stop the app
         if: always()
         run: docker compose down
