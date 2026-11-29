@@ -9,11 +9,20 @@ export const SR = typeof window !== 'undefined'
   : undefined
 export const srSupported = Boolean(SR)
 
-// --- Cached voices, one per language. A missing voice is cached too
-// (searched flag): getVoices() is not re-called on every utterance when
-// no Hindi/English voice exists on the device. ---
+// --- Cached voices, one per language, LOCKED at first use (fix pass 8b).
+// Chrome's getVoices() loads lazily and its order can change, and the
+// 'voiceschanged' event can fire repeatedly — re-picking on every event
+// made one task speak in three or four different voices (and, since
+// voices differ in natural pitch, jump between high and low pitch).
+// So each language's voice is decided exactly once: the first speak()
+// in that language locks it — a matching voice, or the browser default
+// when none exists (locked as null, never re-decided, so the app never
+// alternates between a picked voice and the default). The warm-up
+// loader below may only fill slots that are not locked yet, so voices
+// that arrive before the first utterance are still used. ---
 const cachedVoices = { hi: null, en: null }
 const searchedVoices = { hi: false, en: false }
+const voiceLocked = { hi: false, en: false }
 let voicesWarmed = false
 
 // True while a TTS utterance is speaking (utterance onstart/onend).
@@ -34,15 +43,43 @@ let speakEpoch = 0
 
 function findVoice(langKey, voices) {
   const prefix = langKey === 'en' ? 'en' : 'hi'
-  return voices.find((v) => v.lang && v.lang.toLowerCase().startsWith(prefix)) || null
+  const matches = (voices || []).filter((v) => v.lang && v.lang.toLowerCase().startsWith(prefix))
+  // Prefer a Google voice when one exists: the same engine across
+  // devices, so the pick is stable even before the lock.
+  return matches.find((v) => /google/i.test(v.name || '')) || matches[0] || null
+}
+
+// Decide (and lock) the voice for a language at first use. Returns the
+// locked voice, or null for the browser default — also locked, so the
+// app never alternates between a picked voice and the default.
+function resolveVoice(key) {
+  if (voiceLocked[key]) return cachedVoices[key]
+  const voices = window.speechSynthesis.getVoices()
+  cachedVoices[key] = findVoice(key, voices)
+  searchedVoices[key] = true
+  voiceLocked[key] = true
+  return cachedVoices[key]
+}
+
+/** Test-only: clear the voice locks and caches (node --test has no fresh module per test). */
+export function __resetVoiceCacheForTests() {
+  cachedVoices.hi = null
+  cachedVoices.en = null
+  searchedVoices.hi = false
+  searchedVoices.en = false
+  voiceLocked.hi = false
+  voiceLocked.en = false
+  voicesWarmed = false
 }
 
 export function warmVoices() {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return
   const load = () => {
     const voices = window.speechSynthesis.getVoices()
-    cachedVoices.hi = findVoice('hi', voices)
-    cachedVoices.en = findVoice('en', voices)
+    // Fill only unlocked slots: a locked voice (or a locked default)
+    // never changes mid-session, however often voiceschanged fires.
+    if (!voiceLocked.hi) cachedVoices.hi = findVoice('hi', voices)
+    if (!voiceLocked.en) cachedVoices.en = findVoice('en', voices)
     searchedVoices.hi = true
     searchedVoices.en = true
     voicesWarmed = voices.length > 0
@@ -74,6 +111,9 @@ export function estimateSpeakMs(text) {
 export function voiceStatus(lang = 'hi') {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return 'none'
   const key = langKey(lang)
+  // A locked language reports its locked voice (or the locked default),
+  // never a voice that arrived after the lock.
+  if (voiceLocked[key]) return cachedVoices[key] ? (key === 'en' ? 'english' : 'hindi') : 'fallback'
   if (cachedVoices[key]) return key === 'en' ? 'english' : 'hindi'
   if (voicesWarmed || searchedVoices[key]) return 'fallback'
   const voices = window.speechSynthesis.getVoices()
@@ -130,12 +170,11 @@ export function speak(text, lang = 'hi', onEnd) {
     u.rate = 0.9
     u.pitch = 1
 
-    if (!searchedVoices[key]) {
-      const voices = window.speechSynthesis.getVoices()
-      cachedVoices[key] = findVoice(key, voices)
-      searchedVoices[key] = true
-    }
-    if (cachedVoices[key]) u.voice = cachedVoices[key]
+    // One locked voice per language (fix pass 8b): the first speak()
+    // in a language decides its voice for the whole session — a
+    // matching voice, or the browser default when none exists.
+    const voice = resolveVoice(key)
+    if (voice) u.voice = voice
 
     u.onstart = () => { speaking = true }
     u.onend = done
