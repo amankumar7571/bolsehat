@@ -33,13 +33,14 @@ import {
   translateSeverity,
   alertDisplayText,
   capSpokenNames,
+  capUtterance,
 } from './lib/i18n.js'
 import {
   KEYS,
   loadMeds,
   isSeedMedId,
   todayKey,
-  isValidSymptom,
+  loadSymptom,
   isValidReminded,
   isValidTimeString,
   loadJSON,
@@ -56,6 +57,9 @@ import {
   clearAllStoredData,
   newMedId,
   corruptKeys,
+  CONSENT_VERSION,
+  isValidConsent,
+  normalizeConsent,
 } from './lib/storage.js'
 import { SR, srSupported, speak, warmVoices, voiceStatus, isSpeaking } from './lib/speech.js'
 import { loopNext, LOOP_STATES, resumeDecision, turnFailsAfter } from './lib/loop.js'
@@ -71,10 +75,12 @@ import { silentRestartDecision } from './lib/sessionHealth.js'
 
 /**
  * The 20-second listening countdown, isolated in its own component so
- * its 1-second tick does not re-render the whole app (the whole
- * component re-rendered every second while listening). The parent mounts
- * it only while listening, so useState(20) is fresh on every listen
- * session — no reset in the effect (setState-in-effect is a lint error).
+ * its 1-second tick does not re-render the whole app. The parent
+ * remounts it for EVERY listen session (key={listenSeq}, bumped in
+ * listen()), so `left` is fresh at 20 on every session — the old
+ * "fresh on remount" claim was wrong: a mode switch or a re-listen
+ * without an unmount gap kept the old count, and after a 20 s timeout
+ * the next listen opened showing "(0 सेकंड बचे)" while 20 s remained.
  */
 function ListenCountdown({ active, lang }) {
   const [left, setLeft] = useState(20)
@@ -93,13 +99,17 @@ export default function App() {
   // Load with per-entry salvage (loadSalvaged): one bad entry drops
   // only itself, never the whole log / check-in history / alert list.
   const [log, setLog] = useState(() => pruneLog(loadSalvaged(KEYS.log, {}, normalizeLog)))
-  const [symptom, setSymptom] = useState(() => pruneSymptom(loadJSON(KEYS.symptom, null, isValidSymptom)))
+  const [symptom, setSymptom] = useState(() => pruneSymptom(loadSymptom()))
   const [checkins, setCheckins] = useState(() => pruneCheckins(loadSalvaged(KEYS.checkins, {}, normalizeCheckins)))
   const [alerts, setAlerts] = useState(() => pruneAlerts(stampAlerts(loadSalvaged(KEYS.alerts, [], sanitizeAlerts))))
-  const [onboarded, setOnboarded] = useState(() => loadJSON(KEYS.onboarded, false, (v) => typeof v === 'boolean'))
+  const [onboarded, setOnboarded] = useState(() => normalizeConsent(loadJSON(KEYS.onboarded, false, (v) => typeof v === 'boolean' || isValidConsent(v))))
   const [reminded, setReminded] = useState(() => loadJSON(KEYS.reminded, { date: '', ids: [] }, isValidReminded))
   const [now, setNow] = useState(() => new Date())
   const [listening, setListening] = useState(null) // 'dose' | 'symptom' | 'addmed' | 'remaining' | 'checkin' | null
+  // Listen-session counter (fix pass 11b): bumped on every listen()
+  // start and used as the ListenCountdown key, so the 20 s countdown
+  // is fresh on every session, not only on remount.
+  const [listenSeq, setListenSeq] = useState(0)
   const [loopLive, setLoopLive] = useState(false) // auto-listen loop live (listening, speaking, or waiting)
   const [openSection, setOpenSection] = useState('dose')
   const [heard, setHeard] = useState('')
@@ -120,11 +130,12 @@ export default function App() {
   const [pendingWipe, setPendingWipe] = useState(false)
   const [pendingWipe2, setPendingWipe2] = useState(false) // irreversible erase takes a second confirm
   const [pendingClearLog, setPendingClearLog] = useState(false)
+  const [shareConfirm, setShareConfirm] = useState(null) // first-share confirm: the pending share action, or null
   const [notifExplain, setNotifExplain] = useState(false)
   // Symptom clarifying question, stored as a STRING KEY (not rendered
   // text) so it re-renders in the active language after a toggle.
   const [symptomQuestion, setSymptomQuestion] = useState('')
-  const [awaitingAnswer, setAwaitingAnswer] = useState(null) // 'since' | 'severity' | 'kal' | null
+  const [awaitingAnswer, setAwaitingAnswer] = useState(null) // 'since' | 'severity' | 'kal' | 'correct' | null
   const [symptomText, setSymptomText] = useState('')
   const [newMedName, setNewMedName] = useState('')
   const [newMedTime, setNewMedTime] = useState('') // empty on purpose: never a silent 08:00 default
@@ -165,6 +176,23 @@ export default function App() {
   // (fix pass 8b) because it asks a new question whose confirm turn
   // must work by voice.
   const addMedTimeFailsRef = useRef(0)
+  // Live mirrors of the dose log / last dose (fix pass 11a): writeDose
+  // and removeDoseFromLog used to read the closure `log`, so two
+  // confirms in the same tick both computed from the same stale log
+  // and the second setLog overwrote the first dose. The mirrors are
+  // updated synchronously on every write AND re-synced after every
+  // render, so a rapid second write always sees the first.
+  const logRef = useRef(null)
+  const lastLoggedRef = useRef(null)
+  // In-flight confirm guard (fix pass 11a): confirmPendingDose clears
+  // pending only via async setState, so a double-tap (voice + tap)
+  // ran the write twice. The ref is set synchronously on entry and
+  // cleared when the write returns, so the second call bails.
+  const confirmingDoseRef = useRef(null)
+  // First-share consent (fix pass 11a): the first share in a session
+  // asks for a one-line confirm; later shares go straight through.
+  // A ref (not state): it resets on every page load by construction.
+  const shareConfirmedRef = useRef(false)
   // --- Latest-state refs for the auto-listen loop (F1) ---
   // Resumed listens are driven by closures registered at mic-tap time
   // (say's onEnd → scheduleResume → tryResume → listen). Those closures
@@ -315,6 +343,8 @@ export default function App() {
   // are defined by the time this effect runs after the first commit.)
   useEffect(() => {
     langRef.current = lang
+    logRef.current = log
+    lastLoggedRef.current = lastLogged
     convRef.current = {
       meds,
       pendingDose,
@@ -573,13 +603,20 @@ export default function App() {
   // nothing health-related shows on the lock screen.
   useEffect(() => {
     if (meds.length === 0) return
+    // No reminders before onboarding: the seeds are demo data, and a
+    // reminder spoken at a stranger's first open is noise, not help.
+    if (!onboarded) return
 
     // Defer reminders if a voice conversation is live to avoid TTS being
     // transcribed as user speech and to avoid truncating an active reply.
     // The tick is deferred, not dropped; it will retry on the next minute.
     if (listeningRef.current || isSpeaking() || loopModeRef.current !== null) return
 
-    const todayReminded = reminded.date === key ? reminded.ids : []
+    // Fresh date at the point of use (fix pass 11b): the 30 s tick `key`
+    // can straddle midnight, so a dose due just after midnight would be
+    // filed under yesterday.
+    const today = todayKey(new Date())
+    const todayReminded = reminded.date === today ? reminded.ids : []
     const newlyReminded = []
     const dueNow = []
     const missedNow = []
@@ -590,16 +627,16 @@ export default function App() {
       if (nowMinutes >= due && nowMinutes < due + 15) {
         newlyReminded.push(m.id)
         dueNow.push(m)
-        if (notifOn) fireNotification(L('notifTitle'), L('notifBodyGeneric'), `dose-${m.id}-${key}`)
+        if (notifOn) fireNotification(L('notifTitle'), L('notifBodyGeneric'), `dose-${m.id}-${today}`)
       } else if (nowMinutes >= due + 15) {
         newlyReminded.push(m.id)
-        const already = alerts.some((a) => a.kind === `missed:${m.id}:${key}`)
+        const already = alerts.some((a) => a.kind === `missed:${m.id}:${today}`)
         if (!already) {
           // No demo-seed exception: the deck promises a dose 15 minutes
           // overdue creates an in-app alert — for every medicine.
           // The fallback text tags a seed as a demo, like the spoken one.
           // oxlint-disable-next-line react/set-state-in-effect
-          createAlert(`missed:${m.id}:${key}`, L('missedAlert', { name: spokenName(m), time: fmtTime(m.time) }), { key: 'missedAlert', vars: { medId: m.id, time: m.time } })
+          createAlert(`missed:${m.id}:${today}`, L('missedAlert', { name: spokenName(m), time: fmtTime(m.time) }), { key: 'missedAlert', vars: { medId: m.id, time: m.time } })
           missedNow.push(m)
         }
       }
@@ -611,13 +648,16 @@ export default function App() {
       const parts = []
       if (dueNow.length > 0) parts.push(L('doseReminder', { name: capSpoken(dueNow.map((m) => spokenName(m))) }))
       if (missedNow.length > 0) parts.push(L('missedSpoken', { name: capSpoken(missedNow.map((m) => spokenName(m))) }))
-      say(parts.join(' '))
+      // Cap the JOINED utterance (~300 chars): two capped lists plus
+      // templates reach ≈ 620 chars ≈ 62 s of TTS, vs the 30 s
+      // fallback estimate the loop plans around.
+      say(capUtterance(parts.join(' ')))
     }
     if (newlyReminded.length > 0) {
       // Tick-driven reminder state: set once per dose, guarded by the
       // reminded list, so this cannot loop.
       // oxlint-disable-next-line react/set-state-in-effect
-      setReminded({ date: key, ids: [...todayReminded, ...newlyReminded] })
+      setReminded({ date: today, ids: [...todayReminded, ...newlyReminded] })
     }
     // The data deps above are complete (meds, takenIds, reminded, alerts).
     // The render-scoped helpers (L, dispName, say, fmtTime) are intentionally
@@ -625,7 +665,7 @@ export default function App() {
     // re-run this tick effect on every render. Same suppression as the
     // confirmed-summary memo below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nowMinutes, key, notifOn, lang, meds, takenIds, reminded, alerts])
+  }, [nowMinutes, onboarded, notifOn, lang, meds, takenIds, reminded, alerts])
 
   function stopListening(silent) {
     clearResumeTimer()
@@ -720,6 +760,7 @@ export default function App() {
     setLoopLive(loopModeRef.current !== null)
     loopEvent({ type: 'start' })
     setListening(mode)
+    setListenSeq((s) => s + 1) // fresh countdown for this session (item 8)
     listeningRef.current = true
     setHeard('')
     // Per-session accumulation: final segments in order and a
@@ -1007,34 +1048,55 @@ export default function App() {
     const time = new Date().toTimeString().slice(0, 5)
     const entry = { time, source: source || 'tap', createdAt: new Date().toISOString() }
     const dayKey = todayKey(new Date())
-    const next = { ...log, [dayKey]: { ...(log[dayKey] || {}), [med.id]: entry } }
+    // Race-safe (fix pass 11a): the next log is computed from the live
+    // ref mirror, not the closure `log` — two confirms in the same tick
+    // (voice + tap) used to both read the same stale log, so the second
+    // setLog overwrote the first dose. The mirror is updated
+    // synchronously here, and setLog merges the same entry functionally,
+    // so a concurrent update can never drop it.
+    const base = logRef.current || log
+    const next = { ...base, [dayKey]: { ...(base[dayKey] || {}), [med.id]: entry } }
     if (!saveKey(KEYS.log, next)) {
       sayAndEnd(L('saveFailDose'))
       return false
     }
-    setLog(next)
-    setLastLogged({ medId: med.id, time })
+    logRef.current = next
+    setLog((prev) => ({ ...prev, [dayKey]: { ...(prev[dayKey] || {}), [med.id]: entry } }))
+    const logged = { medId: med.id, time }
+    setLastLogged(logged)
+    lastLoggedRef.current = logged
     return time
   }
 
   // Shared dose-removal for both undos (last-dose and per-dose): delete
   // the entry for today, save, and update state. Returns true on save.
   // Same fresh-date rule as writeDose, so an undo always targets the
-  // day the dose was written under.
+  // day the dose was written under. Same ref-mirror rule: an undo
+  // racing a just-written dose must see that dose in the base log.
   function removeDoseFromLog(medId) {
     const dayKey = todayKey(new Date())
-    const day = { ...(log[dayKey] || {}) }
+    const base = logRef.current || log
+    const day = { ...(base[dayKey] || {}) }
     delete day[medId]
-    const next = { ...log, [dayKey]: day }
+    const next = { ...base, [dayKey]: day }
     if (!saveKey(KEYS.log, next)) return false
-    setLog(next)
+    logRef.current = next
+    setLog((prev) => {
+      const d = { ...(prev[dayKey] || {}) }
+      delete d[medId]
+      return { ...prev, [dayKey]: d }
+    })
     return true
   }
 
   function undoLastDose() {
-    if (!lastLogged) return
-    if (removeDoseFromLog(lastLogged.medId)) {
+    // Read the ref mirror, not the state: a just-written dose may not
+    // have re-rendered yet, and the stale state would undo nothing.
+    const last = lastLoggedRef.current || lastLogged
+    if (!last) return
+    if (removeDoseFromLog(last.medId)) {
       setLastLogged(null)
+      lastLoggedRef.current = null
       say(L('undoDone'))
     } else {
       say(L('undoFailed'))
@@ -1045,11 +1107,15 @@ export default function App() {
   // own (the last-dose undo above stays too). Announced only on save success.
   function undoDose(medId) {
     const dayKey = todayKey(new Date())
-    const day = { ...(log[dayKey] || {}) }
+    const day = { ...((logRef.current || log)[dayKey] || {}) }
     if (!day[medId]) return
     const med = meds.find((m) => m.id === medId)
     if (removeDoseFromLog(medId)) {
-      if (lastLogged && lastLogged.medId === medId) setLastLogged(null)
+      const last = lastLoggedRef.current || lastLogged
+      if (last && last.medId === medId) {
+        setLastLogged(null)
+        lastLoggedRef.current = null
+      }
       say(L('undoDoseDone', { name: med ? spokenName(med) : '' }))
     } else {
       say(L('undoFailed'))
@@ -1065,29 +1131,24 @@ export default function App() {
   // cross-language, so they are not "not understood" turns.
   function handleDoseSpeech(text) {
     // Awaiting a yes/no on a pending dose? Parse it as a command, never as a new dose.
-    if (pendingDose) {
+    // One branch for both pendings (voice read-back and tap): they differ
+    // only in which state they clear and which "no" line they speak.
+    if (pendingDoseAny) {
       const yn = parseYesNoFor(text)
       if (yn === 'yes') { confirmPendingDose('voice'); return true }
       if (yn === 'no') {
         setPendingDose(null)
-        setAwaitingDoseChoice(false)
-        say(L('doseConfirmNo'))
-        return true
-      }
-      registerVoiceFail()
-      say(L('doseSayYesNo'))
-      return true
-    }
-    if (pendingTapDose) {
-      const yn = parseYesNoFor(text)
-      if (yn === 'yes') { confirmPendingDose('voice'); return true }
-      if (yn === 'no') {
         setPendingTapDose(null)
-        sayAndEnd(L('tapConfirmNo'))
+        if (pendingDoseWasTap) {
+          sayAndEnd(L('tapConfirmNo'))
+        } else {
+          setAwaitingDoseChoice(false)
+          say(L('doseConfirmNo'))
+        }
         return true
       }
       registerVoiceFail()
-      say(L('tapSayYesNo'))
+      say(L(pendingDoseWasTap ? 'tapSayYesNo' : 'doseSayYesNo'))
       return true
     }
     let med = findMed(text)
@@ -1130,22 +1191,36 @@ export default function App() {
   function confirmPendingDose(source) {
     const med = pendingDose || pendingTapDose
     if (!med) return
+    // In-flight guard (fix pass 11a): a double confirm (voice + tap in
+    // the same tick) used to run the write twice — pending clears only
+    // via async setState, and the takenIds memo is stale until the next
+    // render. The ref is set synchronously here and cleared at the end,
+    // so the second call bails instead of double-writing.
+    if (confirmingDoseRef.current === med.id) return
+    confirmingDoseRef.current = med.id
     const wasTap = !pendingDose && Boolean(pendingTapDose)
-    // Same guard as the voice path: a tap confirm must never overwrite
-    // a dose already logged (e.g. by voice) for the same medicine.
-    if (takenIds.has(med.id)) {
+    try {
+      // Same guard as the voice path: a tap confirm must never overwrite
+      // a dose already logged (e.g. by voice) for the same medicine.
+      // Read the LIVE log mirror, not the stale takenIds memo.
+      const dayKey = todayKey(new Date())
+      const alreadyLogged = Boolean((logRef.current || log)[dayKey] && (logRef.current || log)[dayKey][med.id])
+      if (alreadyLogged) {
+        setPendingDose(null)
+        setPendingTapDose(null)
+        sayAndEnd(L('doseAlreadyTaken', { name: spokenName(med) }))
+        return
+      }
       setPendingDose(null)
       setPendingTapDose(null)
-      sayAndEnd(L('doseAlreadyTaken', { name: spokenName(med) }))
-      return
+      // The log source is the INITIATION channel (med.via), not the
+      // confirmation channel: a spoken dose confirmed by tapping हाँ is
+      // still a voice confirmation for the weekly metric.
+      const time = writeDose(med, med.via || source)
+      if (time) sayAndEnd(wasTap ? L('tapDoseLogged', { name: spokenName(med) }) : L('doseLogged', { name: spokenName(med), time: fmtTime(time) }))
+    } finally {
+      confirmingDoseRef.current = null
     }
-    setPendingDose(null)
-    setPendingTapDose(null)
-    // The log source is the INITIATION channel (med.via), not the
-    // confirmation channel: a spoken dose confirmed by tapping हाँ is
-    // still a voice confirmation for the weekly metric.
-    const time = writeDose(med, med.via || source)
-    if (time) sayAndEnd(wasTap ? L('tapDoseLogged', { name: spokenName(med) }) : L('doseLogged', { name: spokenName(med), time: fmtTime(time) }))
   }
 
   function requestTapDose(med) {
@@ -1202,16 +1277,53 @@ export default function App() {
     return handleDoseSpeech(text)
   }
 
+  // Show a PENDING symptom summary and ask for confirmation. Nothing is
+  // recorded, shared or copied until the user says yes. Used both by
+  // the clarifying-question path and by the correction path (a "no" to
+  // the summary re-shows the corrected draft, not a blank intake).
+  function showSymptomSummary(merged) {
+    setAwaitingAnswer(null)
+    setSymptomQuestion('')
+    setPendingSymptom(merged)
+    const names = capSymptomLabels(merged.symptoms, lang)
+    const sincePart = merged.since ? `, ${sinceText(merged.since)}` : ''
+    const severityPart = merged.severity ? `, ${severityText(merged.severity)}` : ''
+    say(L('symptomConfirm', { labels: names, sincePart, severityPart }))
+  }
+
   // ---------- Flow C: symptom intake ----------
   // The draft holds clarifying-question intermediates. It is NEVER written
   // into the confirmed `symptom` state or localStorage — only
-  // confirmSymptom() does that, after the user says yes. Rejecting clears
-  // the draft AND any interim, so nothing unconfirmed can be shared.
+  // confirmSymptom() does that, after the user says yes. A "no" to the
+  // summary keeps the draft for correction (rejectSymptomSummary);
+  // the draft is discarded only when the intake is abandoned or saved.
   function processSymptomText(text, previous) {
     const parsed = parseSymptomFor(text)
     const merged = mergeSymptomDraft(previous, parsed)
     if (merged.symptoms.length === 0) {
       return false
+    }
+    // A "no" to the summary keeps the draft and re-asks only the
+    // disputed part (fix pass 11b): this turn is a correction, not a
+    // restart. A newly parsed severity/since OVERRIDES the old one
+    // here (mergeSymptomDraft keeps the old one — right for
+    // clarifying answers, wrong for corrections); symptoms union.
+    // A turn that adds nothing is not understood — re-ask the
+    // correction question instead of re-showing the same summary.
+    // A "kal" in the correction falls through to the normal kal flow.
+    if (awaitingAnswer === 'correct' && !parsed.kalAmbiguous) {
+      const addedNothing = parsed.symptoms.length === 0 && !parsed.severity && !parsed.since
+      if (addedNothing) {
+        setSymptomDraft(previous)
+        say(L('symptomCorrectQuestion'))
+        return true
+      }
+      const corrected = mergeSymptomDraft(previous, parsed)
+      if (parsed.severity) corrected.severity = parsed.severity
+      if (parsed.since) corrected.since = parsed.since
+      setSymptomDraft(corrected)
+      showSymptomSummary(corrected)
+      return true
     }
     // "कल" (Hindi only) means yesterday AND tomorrow — ask, never guess.
     if (parsed.kalAmbiguous && awaitingAnswer !== 'kal' && !merged.since) {
@@ -1222,12 +1334,15 @@ export default function App() {
       return true
     }
     if (awaitingAnswer === 'kal') {
+      // Roman-Hindi answers too: recognition returns Hinglish, so a
+      // "beeta hua kal" / "aane wala kal" must resolve like the
+      // Devanagari words — otherwise the since question loops.
       const past = lang === 'en'
         ? /yesterday/i.test(text)
-        : /बीता|पिछला|गया|हुआ|बीत/.test(text)
+        : /बीता|पिछला|गया|हुआ|बीत|beeta|beeta hua|pichhla|pichla|gaya|hua|beet/.test(text)
       const future = lang === 'en'
         ? /tomorrow/i.test(text)
-        : /आने|अगला|आने वाला/.test(text)
+        : /आने|अगला|आने वाला|aane|aane wala|agla|agle/.test(text)
       if (past) {
         merged.since = lang === 'en' ? 'since yesterday' : 'कल से'
       } else if (future) {
@@ -1273,14 +1388,21 @@ export default function App() {
     }
     // All questions done: show a PENDING summary and ask for confirmation.
     // Nothing is recorded, shared or copied until the user says yes.
-    setAwaitingAnswer(null)
-    setSymptomQuestion('')
-    setPendingSymptom(merged)
-    const names = capSymptomLabels(merged.symptoms, lang)
-    const sincePart = merged.since ? `, ${sinceText(merged.since)}` : ''
-    const severityPart = merged.severity ? `, ${severityText(merged.severity)}` : ''
-    say(L('symptomConfirm', { labels: names, sincePart, severityPart }))
+    showSymptomSummary(merged)
     return true
+  }
+
+  // A "no" to the symptom summary keeps the draft and re-asks only the
+  // disputed part (fix pass 11b): one misheard word no longer forces a
+  // full redo. The draft stays the working copy; the next turn merges
+  // the correction into it (the 'correct' branch in
+  // processSymptomText). One path for the voice No, the tap No, and
+  // the fallback No — not three copies.
+  function rejectSymptomSummary() {
+    setPendingSymptom(null)
+    setAwaitingAnswer('correct')
+    setSymptomQuestion('symptomCorrectQuestion')
+    say(L('symptomConfirmNo'))
   }
 
   function handleSymptomSpeech(text) {
@@ -1288,14 +1410,7 @@ export default function App() {
     if (pendingSymptom) {
       const yn = parseYesNoFor(text)
       if (yn === 'yes') { confirmSymptom(); return true }
-      if (yn === 'no') {
-        setPendingSymptom(null)
-        setSymptomDraft(null)
-        setAwaitingAnswer(null)
-        setSymptomQuestion('')
-        say(L('symptomConfirmNo'))
-        return true
-      }
+      if (yn === 'no') { rejectSymptomSummary(); return true }
       registerVoiceFail()
       say(L('symptomConfirmAskYesNo'))
       return true
@@ -1306,7 +1421,10 @@ export default function App() {
 
   function confirmSymptom() {
     if (!pendingSymptom) return
-    const merged = { ...pendingSymptom, date: key }
+    // Fresh date at the point of use (fix pass 11b): the 30 s tick `key`
+    // can straddle midnight, so a symptom confirmed just after midnight
+    // would be filed under yesterday.
+    const merged = { ...pendingSymptom, date: todayKey(new Date()) }
     setPendingSymptom(null)
     setSymptomDraft(null)
     setSymptom(merged)
@@ -1333,6 +1451,17 @@ export default function App() {
     ].filter(Boolean).join('\n')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [symptom, lang, now])
+
+  // First-share consent (fix pass 11a): the first share in a session
+  // asks for a one-line confirm that the elder agreed; later shares go
+  // straight through. The confirm box (below, next to the onboarding
+  // gate) holds the pending action until Yes runs it or No cancels it.
+  // The stored action is a function — wrapped in an updater so React
+  // stores the action itself, not its return value.
+  function gateShare(action) {
+    if (shareConfirmedRef.current) { action(); return }
+    setShareConfirm(() => action)
+  }
 
   async function copySummary() {
     if (!symptom) return
@@ -1619,11 +1748,7 @@ export default function App() {
   function fallbackNo() {
     setVoiceFails(0)
     if (pendingSymptom) {
-      setPendingSymptom(null)
-      setSymptomDraft(null)
-      setAwaitingAnswer(null)
-      setSymptomQuestion('')
-      say(L('symptomConfirmNo'))
+      rejectSymptomSummary()
       return
     }
     // "No" to a clarifying question is not an answer to it — keep the
@@ -1689,7 +1814,7 @@ export default function App() {
     setSymptomDraft(null)
     setCheckins({})
     setAlerts([])
-    setOnboarded(false)
+    setOnboarded(null)
     setReminded({ date: '', ids: [] })
     setNotifOn(false)
     setLastLogged(null)
@@ -1717,7 +1842,11 @@ export default function App() {
   }
 
   function clearTodayLog() {
-    const next = { ...log, [key]: {} }
+    // Fresh date at the point of use (fix pass 11b): the 30 s tick `key`
+    // can straddle midnight — clearing just after midnight must clear
+    // today's log, not yesterday's.
+    const dayKey = todayKey(new Date())
+    const next = { ...log, [dayKey]: {} }
     if (saveKey(KEYS.log, next)) {
       setLog(next)
       setLastLogged(null)
@@ -1849,11 +1978,14 @@ export default function App() {
       : pendingMed ? 'addmed'
       : pendingCheckin ? 'checkin'
       : pendingDelete ? 'delete'
+      : pendingClearLog ? 'clearlog'
+      : pendingWipe || pendingWipe2 ? 'wipe'
+      : notifExplain ? 'notif'
       : null
     if (!target) return
     const el = document.querySelector(`[data-confirm="${target}"]`)
     if (el) el.focus()
-  }, [pendingSymptom, symptomQuestion, pendingDose, pendingTapDose, pendingHelp, pendingMed, pendingCheckin, pendingDelete])
+  }, [pendingSymptom, symptomQuestion, pendingDose, pendingTapDose, pendingHelp, pendingMed, pendingCheckin, pendingDelete, pendingClearLog, pendingWipe, pendingWipe2, notifExplain])
 
   const micLabel = (mode, label) => (listening === mode ? L('listeningMic') : label)
   const hasSeedMeds = meds.some((m) => isSeedMedId(m.id))
@@ -1869,7 +2001,7 @@ export default function App() {
           <button className="lang-btn" onClick={switchLanguage} aria-label={lang === 'hi' ? L('langToggleAriaEn') : L('langToggleAriaHi')}>
             🌐 {lang === 'hi' ? L('langToggleToEnglish') : L('langToggleToHindi')}
           </button>
-          <button className="help-btn" onClick={() => setOnboarded(false)} aria-label={L('helpBtnAria')}>{L('helpBtn')}</button>
+          <button className="help-btn" onClick={() => setOnboarded(null)} aria-label={L('helpBtnAria')}>{L('helpBtn')}</button>
         </div>
       </header>
 
@@ -1908,10 +2040,13 @@ export default function App() {
               <li>{L('onboardPrivacy2')}</li>
               <li>{L('onboardPrivacy3')}</li>
               <li>{L('onboardPrivacy4')}</li>
+              <li>{L('onboardPrivacy5')}</li>
             </ul>
             <p>{L('onboardSharedDevice')}</p>
           </div>
-          <button className="big-btn yes" onClick={() => setOnboarded(true)}>{L('onboardStart')}</button>
+          {/* Consent record (fix pass 11a): the start tap stores the
+              privacy-text version AND the time, not a bare boolean. */}
+          <button className="big-btn yes" onClick={() => setOnboarded({ v: CONSENT_VERSION, at: new Date().toISOString() })}>{L('onboardStart')}</button>
           <button className="small-btn" onClick={() => say(L('onboardSpoken'))}>{L('onboardHearAgain')}</button>
         </section>
       )}
@@ -1922,7 +2057,7 @@ export default function App() {
         <p className="spoken-text">{message}</p>
         {heard && <p className="heard">{L('heardPrefix')} “{heard}”</p>}
         {listening && (
-          <p className="listening">{L('listeningText')} <ListenCountdown active={Boolean(listening)} lang={lang} /></p>
+          <p className="listening">{L('listeningText')} <ListenCountdown key={listenSeq} active={Boolean(listening)} lang={lang} /></p>
         )}
         {(loopLive || listening) && (
           <button className="stop-btn" onClick={() => stopListening(false)}>{L('stopBtn')}</button>
@@ -1933,15 +2068,34 @@ export default function App() {
           is dismissed — the box above is an introduction, not a consent
           form the app ignores. */}
       {onboarded && (<>
+      {shareConfirm && (
+        <div className="confirm" data-confirm="share" tabIndex={-1} role="alertdialog" aria-label={L('shareConfirmAsk')}>
+          <p>{L('shareConfirmAsk')}</p>
+          <p className="hint">{L('shareConsentNote')}</p>
+          <div className="share-row">
+            <button className="big-btn yes" onClick={() => { const action = shareConfirm; shareConfirmedRef.current = true; setShareConfirm(null); action() }}>{L('fallbackYes')}</button>
+            <button className="big-btn no" onClick={() => { setShareConfirm(null); say(L('tapConfirmNo')) }}>{L('fallbackNo')}</button>
+          </div>
+        </div>
+      )}
+      {/* The help confirm lives OUTSIDE the voice-failure gate (fix pass
+          11b): a voice-triggered "मदद चाहिए" used to block other mics
+          with no on-screen Yes/No until voice failed twice more. It
+          shows whenever a help confirm is pending, with its own
+          Yes/No — the fallback section below keeps its buttons. */}
+      {pendingHelp && (
+        <div className="confirm" data-confirm="help" tabIndex={-1} role="alertdialog" aria-label={L('helpConfirmAsk')}>
+          <p>{L('helpConfirmAsk')}</p>
+          <div className="share-row">
+            <button className="big-btn yes" onClick={fallbackHelp}>{L('fallbackYes')}</button>
+            <button className="big-btn no" onClick={() => { setPendingHelp(false); say(L('helpCancelled')) }}>{L('fallbackNo')}</button>
+          </div>
+        </div>
+      )}
       {voiceFails >= 2 && (
         <section className="card fallback" role="alert">
           <h2>{L('fallbackTitle')}</h2>
           <p className="hint">{L('fallbackHint')}</p>
-          {pendingHelp && (
-            <div className="confirm" data-confirm="help" tabIndex={-1} role="alertdialog" aria-label={L('helpConfirmAsk')}>
-              <p>{L('helpConfirmAsk')}</p>
-            </div>
-          )}
           <div className="share-row">
             <button className="big-btn yes" onClick={fallbackYes}>{L('fallbackYes')}</button>
             <button className="big-btn no" onClick={fallbackNo}>{L('fallbackNo')}</button>
@@ -2044,7 +2198,7 @@ export default function App() {
           {notifOn ? L('notifOnBtn') : L('notifOffBtn')}
         </button>
         {notifExplain && !notifOn && (
-          <div className="confirm">
+          <div className="confirm" data-confirm="notif" tabIndex={-1} role="alertdialog" aria-label={L('notifExplain')}>
             <p>{L('notifExplain')}</p>
             <button className="big-btn yes" onClick={() => { setNotifExplain(false); enableNotifications() }}>{L('notifExplainUnderstand')}</button>
             <button className="big-btn no" onClick={() => setNotifExplain(false)}>{L('notifExplainCancel')}</button>
@@ -2070,7 +2224,9 @@ export default function App() {
           <>
             <p className="hint">{L('symptomHint', { count: SYMPTOMS.length })}</p>
         <div className="type-fallback">
+          <label htmlFor="symptom-text">{L('symptomInputAria')}</label>
           <input
+            id="symptom-text"
             type="text"
             value={symptomText}
             onChange={(e) => setSymptomText(e.target.value)}
@@ -2122,7 +2278,7 @@ export default function App() {
             <p className="hint">{L('pendingHint')}</p>
             <div className="share-row">
               <button className="big-btn yes" onClick={confirmSymptom}>{L('yesCorrect')}</button>
-              <button className="big-btn no" onClick={() => { setPendingSymptom(null); setSymptomDraft(null); setAwaitingAnswer(null); setSymptomQuestion(''); say(L('symptomConfirmNo')) }}>{L('noWrong')}</button>
+              <button className="big-btn no" onClick={rejectSymptomSummary}>{L('noWrong')}</button>
             </div>
           </div>
         )}
@@ -2140,8 +2296,8 @@ export default function App() {
             <pre className="summary-text">{confirmedSummaryText}</pre>
             <p className="hint">{L('shareConsentNote')}</p>
             <div className="share-row">
-              <button className="big-btn yes" onClick={shareSummary}>{L('shareBtn')}</button>
-              <button className="big-btn" onClick={copySummary}>{copied ? L('copiedBtn') : L('copyBtn')}</button>
+              <button className="big-btn yes" onClick={() => gateShare(shareSummary)}>{L('shareBtn')}</button>
+              <button className="big-btn" onClick={() => gateShare(copySummary)}>{copied ? L('copiedBtn') : L('copyBtn')}</button>
             </div>
           </div>
         )}
@@ -2204,7 +2360,7 @@ export default function App() {
               <li key={a.id} className="pending">
                 <span><strong>{fmtTime(a.time)}</strong> — {alertText(a)}</span>
                 <span className="med-actions">
-                  {a.status === 'pending' && <button className="small-btn" onClick={() => shareAlert(a)}>{L('alertShareBtn')}</button>}
+                  {a.status === 'pending' && <button className="small-btn" onClick={() => gateShare(() => shareAlert(a))}>{L('alertShareBtn')}</button>}
                   {/* Acknowledgement needs no share first: a pending alert
                       can be marked seen on this device directly. */}
                   {(a.status === 'pending' || a.status === 'shared') && <button className="small-btn" onClick={() => markAlertAcknowledged(a.id)}>{L('alertMarkSeenBtn')}</button>}
@@ -2282,6 +2438,7 @@ export default function App() {
         <p className="log-line">{L('logRemaining', { remaining: remaining.length })}</p>
         {weekVoice && (<p className="log-line">{L('weekVoiceShare', { voice: weekVoice.voice, scheduled: weekVoice.scheduled, pct: weekVoice.pct })}</p>)}
         {weekVoiceFirst && (<p className="log-line">{L('weekVoiceFirst', { voice: weekVoiceFirst.voice, scheduled: weekVoiceFirst.scheduled, pct: weekVoiceFirst.pct, start: fmtDate(new Date(`${weekVoiceFirst.start}T00:00:00`)), end: fmtDate(new Date(`${weekVoiceFirst.end}T00:00:00`)) })}{weekVoiceFirst.days < 7 ? ` ${L('weekVoiceFirstPartial', { days: weekVoiceFirst.days })}` : ''}</p>)}
+        <p className="hint">{L('shareConsentNote')}</p>
         {meds.map((m) => {
           const taken = takenIds.has(m.id)
           return (
@@ -2289,9 +2446,10 @@ export default function App() {
               {taken
                 ? L('logTakenLine', { name: dispName(m), time: fmtTime(entryTime(todayLog[m.id])) })
                 : L('logPendingLine', { name: dispName(m), time: fmtTime(m.time) })}
+              {isSeedMedId(m.id) ? ` ${L('demoTag')}` : ''}
               {taken && (
                 <span className="med-actions">
-                  <button className="small-btn" onClick={() => shareDose(m)}>{L('shareBtn')}</button>
+                  <button className="small-btn" onClick={() => gateShare(() => shareDose(m))}>{L('shareBtn')}</button>
                   <button className="small-btn" onClick={() => undoDose(m.id)}>{L('undoDoseBtn')}</button>
                 </span>
               )}
@@ -2302,7 +2460,7 @@ export default function App() {
           {L('clearLogBtn')}
         </button>
         {pendingClearLog && (
-          <div className="confirm">
+          <div className="confirm" data-confirm="clearlog" tabIndex={-1} role="alertdialog" aria-label={L('clearLogConfirmAsk')}>
             <p>{L('clearLogConfirmAsk')}</p>
             <button className="big-btn yes" onClick={clearTodayLog}>{L('fallbackYes')}</button>
             <button className="big-btn no" onClick={() => setPendingClearLog(false)}>{L('fallbackNo')}</button>
@@ -2319,14 +2477,14 @@ export default function App() {
         <p><b>{L('footerPrototype')}</b></p>
         <p><button className="small-btn danger" onClick={() => setPendingWipe(true)}>{L('wipeBtn')}</button></p>
         {pendingWipe && (
-          <div className="confirm">
+          <div className="confirm" data-confirm="wipe" tabIndex={-1} role="alertdialog" aria-label={L('wipeConfirmAsk')}>
             <p>{L('wipeConfirmAsk')}</p>
             <button className="big-btn yes" onClick={() => { setPendingWipe(false); setPendingWipe2(true) }}>{L('fallbackYes')}</button>
             <button className="big-btn no" onClick={() => setPendingWipe(false)}>{L('fallbackNo')}</button>
           </div>
         )}
         {pendingWipe2 && (
-          <div className="confirm">
+          <div className="confirm" data-confirm="wipe" tabIndex={-1} role="alertdialog" aria-label={L('wipeConfirmAsk2')}>
             <p>{L('wipeConfirmAsk2')}</p>
             <button className="big-btn yes" onClick={wipeAllData}>{L('fallbackYes')}</button>
             <button className="big-btn no" onClick={() => setPendingWipe2(false)}>{L('fallbackNo')}</button>

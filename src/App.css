@@ -70,6 +70,16 @@ button:focus-visible, input:focus-visible, a:focus-visible {
   box-shadow: 0 0 0 7px #1a1a1a;
 }
 
+/* Programmatic focus (el.focus() after a voice turn) does not trigger
+   :focus-visible — a screen-reader user landing on a confirm box
+   would see no ring. Confirm/question boxes get the same ring on
+   plain :focus, so the ring shows however the box got focused. */
+.confirm:focus, [data-confirm]:focus {
+  outline: 4px solid #fff;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 7px #1a1a1a;
+}
+
 .subhead { margin-top: 22px; }
 .row-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .undo-row { margin-top: 12px; }
