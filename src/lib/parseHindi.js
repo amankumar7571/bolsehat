@@ -2,7 +2,7 @@
 // Single source of truth for Hindi numerals: every numeral regex in this
 // file is derived from Object.keys(HINDI_NUM) — never hand-written twice.
 
-import { escapeRegExp, SPECIFIC_PAIN_KEYS } from './parseShared.js'
+import { escapeRegExp, SPECIFIC_PAIN_KEYS, applyPeriodEn, PERIOD_DEFAULTS } from './parseShared.js'
 
 export const HINDI_NUM = {
   एक: 1, दो: 2, तीन: 3, चार: 4, पाँच: 5, पांच: 5, छह: 6, सात: 7, आठ: 8, नौ: 9,
@@ -226,11 +226,33 @@ function applyPeriod(h, t) {
 }
 
 /**
- * Parse a spoken time → "HH:MM" or null (never guess a default).
- * Handles: Devanagari digits (९ बजे), "9:30", "साढ़े नौ" (9:30),
- * "सवा नौ" (9:15), "पौने दस" (9:45), "नौ बजकर तीस मिनट" (9:30),
- * "8 बजे 30 मिनट" (8:30), and the 12 o'clock edges: "रात 12 बजे" = 00:00,
- * "दोपहर 12 बजे" = 12:00, "रात 12:30" = 00:30.
+ * Default time for a bare part of the day named in the text ("subah",
+ * "sirf subah", "morning", "only evening") → "08:00" / "14:00" /
+ * "20:00" / "21:00", or null when no part of the day is named. Covers
+ * Devanagari, Roman Hindi and English period words — users mix
+ * languages. Used by parseTimeFromSpeech and by the add-medicine time
+ * escalation in App.jsx (suggest a time instead of re-asking forever).
+ * Never saved silently — the confirm step reads it back first.
+ */
+export function periodDefaultTime(text) {
+  const t = romanTimeToDevanagari(normalizeText(text))
+  if (hasWord(t, 'सुबह') || hasWord(t, 'morning')) return PERIOD_DEFAULTS.morning
+  if (hasWord(t, 'दोपहर') || hasWord(t, 'afternoon')) return PERIOD_DEFAULTS.afternoon
+  if (hasWord(t, 'शाम') || hasWord(t, 'evening')) return PERIOD_DEFAULTS.evening
+  if (hasWord(t, 'रात') || hasWord(t, 'night')) return PERIOD_DEFAULTS.night
+  return null
+}
+
+/**
+ * Parse a spoken time → "HH:MM" or null. Handles: Devanagari digits
+ * (९ बजे), "9:30", "साढ़े नौ" (9:30), "सवा नौ" (9:15), "पौने दस"
+ * (9:45), "नौ बजकर तीस मिनट" (9:30), "8 बजे 30 मिनट" (8:30), the 12
+ * o'clock edges ("रात 12 बजे" = 00:00, "दोपहर 12 बजे" = 12:00,
+ * "रात 12:30" = 00:30), English period words in Hindi mode
+ * ("8 morning" = 08:00), and a bare part of the day with no number
+ * ("subah", "sirf subah", "morning") mapped to its default hour
+ * (PERIOD_DEFAULTS) — that default is never saved silently, the
+ * add-medicine confirm step reads it back first.
  */
 export function parseTimeFromSpeech(text) {
   const t = romanTimeToDevanagari(normalizeText(text))
@@ -277,11 +299,25 @@ export function parseTimeFromSpeech(text) {
   }
   // Plain "8 बजे" / "नौ बजे"
   const m = t.match(new RegExp(`(?:^|[^\\p{L}\\p{M}\\p{N}])(${NUM_PATTERN})\\s*बजे`, 'u'))
-  if (!m) return null
-  let h = numValue(m[1])
-  if (h === null || h > 23) return null
-  h = applyPeriod(h, t)
-  return `${String(h).padStart(2, '0')}:00`
+  if (m) {
+    let h = numValue(m[1])
+    if (h === null || h > 23) return null
+    h = applyPeriod(h, t)
+    return `${String(h).padStart(2, '0')}:00`
+  }
+  // English "8 morning" / "8 evening" in Hindi mode — users mix
+  // languages. A number next to an English period word wins over the
+  // bare-period default below, so "8 night" is 20:00, not 21:00.
+  const enNum = t.match(/(?:^|[^\p{L}\p{M}\p{N}])(\d{1,2})\s+(morning|afternoon|evening|night)(?![\p{L}\p{M}\p{N}])/u)
+  if (enNum) {
+    let h = parseInt(enNum[1], 10)
+    if (h > 12) return null
+    h = applyPeriodEn(h, t)
+    return `${String(h).padStart(2, '0')}:00`
+  }
+  // Bare part of the day, no number ("subah", "sirf subah",
+  // "morning"): the default hour for that part of the day.
+  return periodDefaultTime(t)
 }
 
 // ---------- Yes / No (voice commands — never symptom text) ----------
