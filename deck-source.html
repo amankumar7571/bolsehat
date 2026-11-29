@@ -73,7 +73,7 @@ td.t { font-weight: bold; color: #0b6e5a; white-space: nowrap; }
   <div class="fact-strip">
     <div class="fact"><b>Web app prototype</b>React + Vite — runs in the browser, nothing to install beyond Docker</div>
     <div class="fact"><b>Voice = the product</b>Browser Web Speech API (hi-IN + en-IN) — Chrome / Edge, online; one-tap Hindi/English toggle in the header</div>
-    <div class="fact"><b>Zero backend</b>No account, no server, no API keys, no tracking</div>
+    <div class="fact"><b>Zero backend</b>No account, no server, no API keys, no tracking of your logged health data — spoken words go to Google’s speech service as audio (see next fact)</div>
     <div class="fact"><b>Health data stays on-device</b>Voice audio goes to Google’s speech service when you speak</div>
   </div>
   <p class="lede" style="margin-top:5mm;">Try it live: <b>https://bolsehat.netlify.app/</b> — Chrome, online, nothing to install.</p>
@@ -120,7 +120,7 @@ td.t { font-weight: bold; color: #0b6e5a; white-space: nowrap; }
       <h2>The adult child — working in a city</h2>
       <ul>
         <li>Currently has no way to know whether a dose was taken — until something goes wrong.</li>
-        <li>When the elder taps share on a dose, the family gets that dose’s confirmation instead of a worried call — nothing is sent on its own — and a red-flag alert they can act on (see slide 4).</li>
+        <li>When the elder taps share on a dose, the confirmation opens in the share sheet (or copies, ready to paste) instead of a worried call — nothing is sent on its own — and a red-flag alert they can act on (see slide 4).</li>
       </ul>
     </div>
     <div class="col">
@@ -171,11 +171,11 @@ td.t { font-weight: bold; color: #0b6e5a; white-space: nowrap; }
   <h1>Three targets — <span class="accent">measured, not claimed</span></h1>
   <p class="lede">No pilot has run yet. Nothing on this slide is a measured result — these are the targets a pilot will be judged against, and exactly how each will be measured.</p>
   <div class="stat-row">
-    <div class="stat"><div class="num">80%+</div><div class="lbl">of scheduled doses confirmed by voice each week — by week 12</div><div class="how"><span class="tag warn-tag">PILOT TARGET</span><br>Measured: weekly voice-confirmed share of scheduled doses — every logged dose records its source (voice or tap) and time, and the log is kept 90 days — against each user’s own first week.</div></div>
-    <div class="stat"><div class="num">90%</div><div class="lbl">of red-flag alerts acknowledged by a family member within 10 minutes</div><div class="how"><span class="tag warn-tag">PILOT TARGET</span><br>Measured: acknowledgement tapped in the app on the elder’s device — family taps “✅ देखा गया”, and the app records the acknowledgement time (<code>acknowledgedAt</code>, shown in 12-hour time in the alert log). Honest limit: a family member who is not holding the device cannot tap it.</div></div>
+    <div class="stat"><div class="num">80%+</div><div class="lbl">of scheduled doses confirmed by voice each week — by week 12</div><div class="how"><span class="tag warn-tag">PILOT TARGET</span><br>Measured: the app computes the weekly voice-confirmed share (voice entries in the last 7 days / scheduled doses) and shows it in the dose log — every logged dose records its source (voice or tap) and time, and the log is kept 90 days — against each user’s own first week.</div></div>
+    <div class="stat"><div class="num">90%</div><div class="lbl">of red-flag alerts acknowledged on the elder’s device within 10 minutes</div><div class="how"><span class="tag warn-tag">PILOT TARGET</span><br>Measured: acknowledgement tapped in the app on the elder’s device — anyone holding it taps “✅ देखा गया”, and the app records the acknowledgement time (<code>acknowledgedAt</code>, shown in 12-hour time in the alert log). Honest limit: this measures on-device acknowledgement, not a family member’s phone — a family member who is not holding the device cannot tap it, so the pilot cannot attribute the tap.</div></div>
     <div class="stat"><div class="num">3 mo</div><div class="lbl">elders still answering the app daily after three months</div><div class="how"><span class="tag warn-tag">PILOT TARGET</span><br>Measured: daily dose-log + evening check-in activity over 3 months — the log is kept 90 days, so the full window is measurable (retention, from the Round 1 draft).</div></div>
   </div>
-  <div class="note">With BolSehat, when the elder taps share, the family gets that dose’s confirmation instead of a worried call, and a shared red-flag alert reaches them in minutes instead of days — <b>that is the change the pilot must prove</b>, not a result we claim today. If the pilot misses a target, the target — not the data — is what changes.</div>
+  <div class="note">With BolSehat, when the elder taps share on a dose, the confirmation opens in the share sheet (or copies, ready to paste) instead of a worried call, and a red-flag alert shared from the app reaches the family in minutes instead of days — <b>that is the change the pilot must prove</b>, not a result we claim today. If the pilot misses a target, the target — not the data — is what changes.</div>
   <div class="footer"><span>BolSehat • Scaler × Wispr Flow — Round 2 • Healthcare track</span><span><b>Prototype — not a medical device</b> &nbsp;·&nbsp; <span class="pageno">5 / 8</span></span></div>
 </div>
 

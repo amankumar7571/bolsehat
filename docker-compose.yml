@@ -1,12 +1,13 @@
 services:
   bolsehat:
     build: .
+    image: bolsehat:latest
     ports:
       - "8080:80"
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost/"]
-      interval: 30s
+      interval: 10s
       timeout: 5s
       retries: 3
       start_period: 10s

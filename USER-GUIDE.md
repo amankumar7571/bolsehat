@@ -139,10 +139,11 @@ The dose-log view shows today's taken and missed doses, so family can see at a g
 - **Shared device, no lock:** anyone holding the phone can see your medicines, symptom summary and alerts, share them, or wipe everything — the app has no PIN or lock.
 - **Spoken replies can be heard nearby** — the app answers aloud, so people in the room can hear medicine names and symptoms.
 - Nothing is sent to family automatically — only when **you** tap Share, Copy, or "📤 परिवार को बताइए". Copy means copied, not sent — paste it in WhatsApp to actually send it.
-- Voice recognition in Chrome sends audio to Google's speech service (online). The app itself records, stores, or sends no audio.
+- Voice recognition in Chrome sends audio to Google's speech service (online). The app itself records, stores, or sends no audio. Spoken replies may use a network voice — the browser picks the voice; a local voice is not guaranteed. Google may keep the audio it receives under your Google account's Voice & Audio Activity settings — review or delete it there.
+- **Lock screen:** a spoken reminder notification shows on the lock screen (title "BolSehat", body "Time for your medicine — open the app."). If the phone is shared, turn notifications off with the "🔔 सूचना चालू कीजिए" button — the spoken reminders still work while the app is open.
 - **"मेरी सारी जानकारी मिटाइए"** (a button at the bottom of the app, in the footer) erases everything on this device — medicines too — after one confirmation. This cannot be undone. The dose log is kept for 90 days; symptom summaries, check-ins and alerts stay only on this device and can be erased with "मेरी सारी जानकारी मिटाइए".
 - If a family member is setting up the app for the elder, it should be with the elder's consent.
-- India's DPDP Act basics: health information is personal information — it is kept only on this device, only for the stated purpose (medicine reminders and symptom summary), with your consent, shared with no third party, and you can erase it at any time.
+- India's DPDP Act basics: health information is personal information — it is kept only on this device, only for the stated purpose (medicine reminders and symptom summary), with your consent, logged health data is shared with no third party (spoken audio goes to Google's speech service when you speak — see above), and you can erase it at any time.
 
 ## Tips / सुझाव
 

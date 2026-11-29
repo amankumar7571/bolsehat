@@ -98,8 +98,8 @@
 | **Aman does** | Tap the mic **once** and say: **"मुझे सीने में दर्द है"** |
 | **App does** | Red-flag warning appears on screen: **"🚨 कृपया तुरंत परिवार को सूचित करें!"** App asks for confirmation of the symptom — say **"हाँ, सही है"** (no tap; the app is already listening). A family alert now appears in the alert panel. |
 | **Aman says** | "कुछ भी अपने आप नहीं भेजा जाता — मैं खुद भेजता हूँ।" |
-| **Aman does** | Scroll to the alert panel, tap **📤 परिवार को अलर्ट भेजिए**. Share sheet opens (or Copy fallback — same as Shot 4). Then tap **✅ परिवार ने देख लिया**. |
-| **On screen** | Alert status changes to **"✅ परिवार ने देखा — [समय]"** with the acknowledgement time stamped next to it. Hold this on screen for ~4 seconds. |
+| **Aman does** | Scroll to the alert panel, tap **📤 परिवार को बताइए**. Share sheet opens (or Copy fallback — same as Shot 4). Then tap **✅ देखा गया**. |
+| **On screen** | Alert status changes to **"✅ इस डिवाइस पर देखा गया — [समय]"** with the acknowledgement time stamped next to it. Hold this on screen for ~4 seconds. |
 | **Time** | 32 s (symptom + confirm ~12 s · alert panel + share ~12 s · acknowledge + hold ~8 s) |
 
 > This alert is a **shareable message, not an SMS or a call**. Say so in the line above ("मैं खुद भेजता हूँ") — never say the app "sent an SMS" or "called the family".
