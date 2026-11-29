@@ -17,7 +17,7 @@
 - [ ] **Quiet room.** No fan/TV in the background. Speak slowly, one sentence at a time, pausing ~2 seconds after each line so the app's spoken reply finishes before you speak again.
 - [ ] **Microphone allowed.** Open the app, click the lock icon in the address bar if needed, allow the microphone.
 - [ ] **Fresh start so all three doses show as left.** Open the app in a **fresh Chrome profile** (or clear site data for localhost once) before recording, so the seeded medicines load and today's log is empty. Do **not** press "मेरी सारी जानकारी मिटाइए" — that wipes everything and the seeded list does **not** come back.
-- [ ] **App open on the dose screen.** Run it with `npm ci` → `npm run dev` → http://localhost:5173 (or `docker compose up --build` → http://localhost:8080). Dismiss the first-run onboarding ("समझ गया — शुरू कीजिए").
+- [ ] **App open on the dose screen.** Run it with `npm ci` → `npm run dev` → http://localhost:5173 (or `docker compose up --build` → http://localhost:8080). Dismiss the first-run onboarding ("मैं सहमत हूँ — शुरू कीजिए").
 - [ ] **Seeded medicines visible on screen before Shot 1:** बीपी की गोली — सुबह 8:00 बजे · डायबिटीज की दवाई — दोपहर 2:00 बजे · विटामिन की गोली — रात 9:00 बजे. All three must show as not yet taken.
 - [ ] **Screen recording on, app window full-screen, font large.** Keep the mouse still while the app is speaking. Do one full rehearsal without recording first — the timings below assume you already know the clicks.
 - [ ] **Do not log any dose before Shot 2.** Shot 3 ("what's left") only works if doses are still left after Shot 2 logs exactly one. Shot 8 logs the diabetes dose in English — it must still be left, so do not log it earlier either.
