@@ -89,7 +89,7 @@ These are saved on your device (localStorage). You can add your own medicines by
    - "मुझे खाँसी है"
    - or in English: "I have a fever"
    - **Tap the mic once** — after each reply the app listens again on its own, so answer its questions by speaking; do not tap the mic between turns.
-2. The app understands **29 common symptoms** (बुखार, खाँसी, सिर दर्द, पेट दर्द, सीने में दर्द, साँस, चक्कर, उल्टी, घुटने/जोड़ों का दर्द, कमर दर्द, सूजन, सुन्नपन, कब्ज, पेशाब में जलन, नींद नहीं आना, धड़कन तेज होना, खुजली/दाने, कान/आँख की तकलीफ, बीपी/शुगर बढ़ना, ठंड लगना, बलगम, छींक, and more — in English too, e.g. fever, cough, chest pain)
+2. The app understands **30 common symptoms** (बुखार, खाँसी, सिर दर्द, पेट दर्द, गैस/एसिडिटी, सीने में दर्द, साँस, चक्कर, उल्टी, घुटने/जोड़ों का दर्द, कमर दर्द, सूजन, सुन्नपन, कब्ज, पेशाब में जलन, नींद नहीं आना, धड़कन तेज होना, खुजली/दाने, कान/आँख की तकलीफ, बीपी/शुगर बढ़ना, ठंड लगना, बलगम, छींक, and more — in English too, e.g. fever, cough, chest pain)
 3. It usually asks **two** clarifying questions — first "कब से है?" then "कितना तेज़ है?" (हल्का / मध्यम / तेज़). In English mode it asks the same two questions in English. If you said "कल", it asks whether you meant yesterday or tomorrow — then there can be three questions. If your answer does not answer the question, it asks the same question again instead of moving on with a missing answer.
 4. It then shows a structured summary in large text — **symptom, कब से, कितना तेज़** — and speaks it back, and asks: "क्या यह सही है?"
 5. Tap **हाँ** (or say "हाँ" — in English, "Yes") to confirm. **Share and Copy open only after you confirm.** Tap **Share** or **Copy** to send the summary to family or a doctor — after copying, paste it in WhatsApp to family.
@@ -109,13 +109,13 @@ These are saved on your device (localStorage). You can add your own medicines by
 
 ## 6. Family alerts / परिवार अलर्ट
 
-- A **red-flag symptom** (confirmed by you), a **खराब** evening check-in, a dose that is still not taken **15 minutes after its time**, or tapping **"मदद चाहिए"** creates an alert in the app.
+- A **red-flag symptom** (confirmed by you), a **खराब** evening check-in, a dose that is still not taken **15 minutes after its time**, or tapping **"मदद चाहिए"** (it asks "सच में मदद चाहिए?" first — only "हाँ" creates the alert) creates an alert in the app.
 - **Nothing is sent automatically.** Tap **"📤 परिवार को बताइए"** to share it (share sheet, or copy → paste in WhatsApp to family). Copy means copied, not sent — paste it in WhatsApp to actually send it. This is **not SMS or a phone call**.
 - After family replies, tap **"✅ देखा गया"** — the alert is marked acknowledged in the app, together with the time it was acknowledged (shown as, e.g., "✅ इस डिवाइस पर देखा गया — दोपहर 2:35 बजे"). This tap happens on this device — it records that someone holding the phone marked it seen, not a remote read receipt from a family member elsewhere.
 
 ## 7. Reminders / याद दिलाना
 
-- While the app is open, it speaks a reminder when a dose is due ("बीपी की गोली का समय हो गया है — दवाई ले ली?"), once per dose.
+- While the app is open, it speaks a reminder when a dose is due ("बीपी की गोली का समय हो गया है। कृपया दवाई ले लीजिए।"), once per dose.
 - You can also turn on browser notifications with the **"🔔 सूचना चालू कीजिए"** button in the "आज की दवाई" section — tapping it first explains what a notification is (and that it only arrives while the app is open); then it asks the browser for permission; if granted, a notification arrives together with the spoken reminder for the same dose (once per dose, and only while the app is open — nothing arrives while the app is closed). Tap the button again to turn notifications off.
 - If permission is denied, or the browser has no notifications, the app stays on voice reminders only, with no errors.
 - The app does **not** remind you while it is closed — it has no server.
@@ -123,7 +123,7 @@ These are saved on your device (localStorage). You can add your own medicines by
 ## If voice does not understand / आवाज़ समझ न आए तो
 
 - After **2 consecutive failed tries** — no speech heard, a recognition error, the 20-second timeout, or speech that matched nothing in the current flow — big buttons appear: **हाँ / नहीं / मदद चाहिए** — tap instead of repeating yourself.
-- **हाँ / नहीं** answer whatever confirmation is open at the time (a dose, a symptom summary, a new medicine). If no confirmation is open, **हाँ** means "yes, I took a medicine" and the app asks which one (tap its button). **मदद चाहिए** creates a family alert — share it from the alert with one tap. Nothing is shared automatically.
+- **हाँ / नहीं** answer whatever confirmation is open at the time (a dose, a symptom summary, a new medicine). If no confirmation is open, **हाँ** means "yes, I took a medicine" and the app asks which one (tap its button). **मदद चाहिए** asks "सच में मदद चाहिए?" first — only "हाँ" creates a family alert; share it from the alert with one tap. Nothing is shared automatically.
 - The counter resets as soon as any voice is heard successfully, and **"🔄 फिर से कोशिश कीजिए"** hides the buttons. Tapping **रुकिए** to stop listening does not count as a failure.
 - While listening, tap **रुकिए** to stop. Listening stops by itself after 20 seconds of silence. Remember: after the app speaks a reply it **listens again on its own** — you only tap the mic once to start a conversation, not before every reply.
 - If the mic was denied, the app tells you how to allow it (tap the lock icon in the address bar) — it does not just say "try again".
@@ -141,7 +141,7 @@ The dose-log view shows today's taken and missed doses, so family can see at a g
 - Nothing is sent to family automatically — only when **you** tap Share, Copy, or "📤 परिवार को बताइए". Copy means copied, not sent — paste it in WhatsApp to actually send it.
 - Voice recognition in Chrome sends audio to Google's speech service (online). The app itself records, stores, or sends no audio. Spoken replies may use a network voice — the browser picks the voice; a local voice is not guaranteed. Google may keep the audio it receives under your Google account's Voice & Audio Activity settings — review or delete it there.
 - **Lock screen:** a spoken reminder notification shows on the lock screen (title "BolSehat", body "Time for your medicine — open the app."). If the phone is shared, turn notifications off with the "🔔 सूचना चालू कीजिए" button — the spoken reminders still work while the app is open.
-- **"मेरी सारी जानकारी मिटाइए"** (a button at the bottom of the app, in the footer) erases everything on this device — medicines too — after one confirmation. This cannot be undone. The dose log is kept for 90 days; symptom summaries, check-ins and alerts stay only on this device and can be erased with "मेरी सारी जानकारी मिटाइए".
+- **"मेरी सारी जानकारी मिटाइए"** (a button at the bottom of the app, in the footer) erases everything on this device — medicines too — after two confirmations. This cannot be undone. The dose log is kept for 90 days; symptom summaries, check-ins and alerts stay only on this device and can be erased with "मेरी सारी जानकारी मिटाइए". A symptom summary saved without a date is kept until you erase it — its age cannot be measured, so the app never guesses it away.
 - If a family member is setting up the app for the elder, it should be with the elder's consent.
 - India's DPDP Act basics: health information is personal information — it is kept only on this device, only for the stated purpose (medicine reminders and symptom summary), with your consent, logged health data is shared with no third party (spoken audio goes to Google's speech service when you speak — see above), and you can erase it at any time.
 
