@@ -141,10 +141,26 @@ export default function App() {
   const loopModeRef = useRef(null) // conversation mode to resume after TTS
   const listeningRef = useRef(false)
   const voiceFailsRef = useRef(0)
+  // --- Latest-state refs for the auto-listen loop (F1) ---
+  // Resumed listens are driven by closures registered at mic-tap time
+  // (say's onEnd → scheduleResume → tryResume → listen). Those closures
+  // see only the tap-time render's state, so a turn-2 "हाँ" hit a handler
+  // where pendingDose was still null — no multi-turn voice flow could
+  // complete by voice. These refs are re-synced after EVERY render (no
+  // dep array), so the loop machinery always reads current state, never
+  // tap-time state. The 600 ms resume delay guarantees the sync effect
+  // has run before any resumed handler fires.
+  const langRef = useRef(lang)
+  const convRef = useRef(null)
+  const handlersRef = useRef(null)
   const lastSavedRef = useRef({})
 
   // Language helpers (all user-facing text goes through t()).
   const L = (key, vars) => t(lang, key, vars)
+  // Render text for the loop machinery in the CURRENT language: its
+  // closures were registered at mic-tap time, so L() would speak the
+  // tap-time language after a mid-loop toggle.
+  const Ls = (key, vars) => t(langRef.current, key, vars)
   const dispName = (m) => medDisplayName(m, lang)
   // Spoken names tag demo seed medicines out loud (see medSpokenName):
   // every spoken path uses this, never dispName.
@@ -247,6 +263,30 @@ export default function App() {
     voiceFailsRef.current = voiceFails
   }, [voiceFails])
 
+  // Sync the latest-state refs after EVERY render (no dep array): the
+  // loop machinery reads them from stale tap-time closures, so they must
+  // never lag a render behind. Assignments only — no setState here.
+  // (The handler functions are hoisted function declarations, so they
+  // are defined by the time this effect runs after the first commit.)
+  useEffect(() => {
+    langRef.current = lang
+    convRef.current = {
+      meds,
+      pendingDose,
+      pendingTapDose,
+      pendingSymptom,
+      awaitingAnswer,
+      pendingCheckin,
+    }
+    handlersRef.current = {
+      dose: handleDoseSpeech,
+      symptom: handleSymptomSpeech,
+      addmed: handleAddMedSpeech,
+      checkin: handleCheckinSpeech,
+      remaining: handleRemainingSpeech,
+    }
+  })
+
   // Warm up both TTS voices once; abort any live recognition on unmount.
   useEffect(() => {
     const cleanup = warmVoices()
@@ -347,7 +387,7 @@ export default function App() {
         loopEvent({ type: 'stop' })
         loopModeRef.current = null
         setLoopLive(false)
-        if (voiceFailsRef.current >= 2) say(L('tapMicAgain'))
+        if (voiceFailsRef.current >= 2) say(Ls('tapMicAgain'))
         return
       case 'retry':
         resumeAttemptsRef.current++
@@ -367,7 +407,7 @@ export default function App() {
         loopEvent({ type: 'stop' })
         loopModeRef.current = null
         setLoopLive(false)
-        say(L('tapMicAgain'))
+        say(Ls('tapMicAgain'))
         return
       case 'listen':
         listen(mode, handlerForMode(mode))
@@ -384,7 +424,7 @@ export default function App() {
       // Same as the 'end' case above: after the 2nd soft failure the
       // last message said "speak again" — end with the tap-again line,
       // never silently.
-      if (failedOut) say(L('tapMicAgain'))
+      if (failedOut) say(Ls('tapMicAgain'))
       return
     }
     resumeAttemptsRef.current = 0
@@ -393,7 +433,10 @@ export default function App() {
   }
 
   function say(text, langOverride) {
-    const activeLang = langOverride || lang
+    // No override: speak in the CURRENT language, not the tap-time
+    // render's (F1) — say() is often invoked from a stale resume-chain
+    // closure after a mid-loop language toggle.
+    const activeLang = langOverride || langRef.current
     // A new utterance starts: the resume budget resets, so a question
     // re-spoken (or a reminder cutting in) is not cut short by retries
     // spent waiting on the utterance it replaced.
@@ -508,7 +551,7 @@ export default function App() {
     loopEvent({ type: 'stop' })
     loopModeRef.current = null
     setLoopLive(false)
-    if (!silent) say(L('stopOk'))
+    if (!silent) say(Ls('stopOk'))
   }
 
   // One consecutive-failure counter: +1 on a failed listen (no speech,
@@ -525,14 +568,17 @@ export default function App() {
       loopEvent({ type: 'stop' })
       loopModeRef.current = null
       setLoopLive(false)
-      say(L('srUnsupportedSpoken'))
+      say(Ls('srUnsupportedSpoken'))
       return
     }
     clearResumeTimer()
     if (recogRef.current) { try { recogRef.current.abort() } catch { /* ignore */ } }
     if (listenTimerRef.current) clearTimeout(listenTimerRef.current)
     const recog = new SR()
-    recog.lang = lang === 'en' ? 'en-IN' : 'hi-IN'
+    // Recognition language comes from the CURRENT language, not the
+    // tap-time render's (F1): after a mid-loop toggle the resumed
+    // listen must hear the NEW language, not the old one.
+    recog.lang = langRef.current === 'en' ? 'en-IN' : 'hi-IN'
     recog.interimResults = false
     recog.maxAlternatives = 3
     const sessionId = ++sessionIdRef.current
@@ -552,7 +598,7 @@ export default function App() {
       if (recogRef.current === recog && sessionIdRef.current === sessionId) {
         stopListening(true)
         registerVoiceFail()
-        say(L('tapMicAgain'))
+        say(Ls('tapMicAgain'))
       }
     }, 20000)
     recog.onresult = (e) => {
@@ -569,12 +615,18 @@ export default function App() {
           if (firstResult[i] && typeof firstResult[i].transcript === 'string') alternatives.push(firstResult[i].transcript)
         }
       }
-      const best = pickBestAlternative(alternatives, mode, lang, {
-        meds: meds.map((m) => ({ ...m, name: dispName(m) })),
-        pendingConfirm: Boolean(pendingDose || pendingTapDose || pendingSymptom),
-        pendingSymptom: Boolean(pendingSymptom),
-        awaitingAnswer,
-        pendingCheckin: pendingCheckin || null,
+      // The listen session outlives its render: the alternatives context
+      // comes from the latest-state ref (F1), falling back to this
+      // render's values if the ref is somehow unset. A stale context
+      // would score a turn-2 "हाँ" as if no confirmation were pending
+      // and prefer a worse hypothesis.
+      const c = convRef.current || { meds, pendingDose, pendingTapDose, pendingSymptom, awaitingAnswer, pendingCheckin }
+      const best = pickBestAlternative(alternatives, mode, langRef.current, {
+        meds: c.meds.map((m) => ({ ...m, name: medDisplayName(m, langRef.current) })),
+        pendingConfirm: Boolean(c.pendingDose || c.pendingTapDose || c.pendingSymptom),
+        pendingSymptom: Boolean(c.pendingSymptom),
+        awaitingAnswer: c.awaitingAnswer,
+        pendingCheckin: c.pendingCheckin || null,
       })
       setHeard(best)
       setListening(null)
@@ -615,15 +667,15 @@ export default function App() {
         // the user to tap the mic again, or a voice-only user hears
         // "try again", speaks again, and nothing happens. The mic
         // buttons stay enabled (listening is null), so the tap works.
-        say(`${L('micDenied')} ${L('tapMicAgain')}`)
+        say(`${Ls('micDenied')} ${Ls('tapMicAgain')}`)
       } else if (err === 'audio-capture') {
-        say(`${L('micMissing')} ${L('tapMicAgain')}`)
+        say(`${Ls('micMissing')} ${Ls('tapMicAgain')}`)
       } else if (err === 'network') {
-        say(L('micNetwork'))
+        say(Ls('micNetwork'))
       } else if (err === 'language-not-supported') {
-        say(L('micLangUnsupported'))
+        say(Ls('micLangUnsupported'))
       } else {
-        say(L('micGeneric'))
+        say(Ls('micGeneric'))
       }
     }
     recog.onend = () => {
@@ -640,7 +692,7 @@ export default function App() {
       if (loopStateRef.current === LOOP_STATES.LISTENING && loopModeRef.current) {
         registerVoiceFail()
         loopEvent({ type: 'error', kind: 'soft' })
-        say(L('micGeneric'))
+        say(Ls('micGeneric'))
       }
     }
     try {
@@ -652,12 +704,30 @@ export default function App() {
       loopEvent({ type: 'stop' })
       loopModeRef.current = null
       setLoopLive(false)
-      say(L('micStartFail'))
+      say(Ls('micStartFail'))
     }
   }
 
   // The handler a resumed listen uses for its mode.
+  // CRITICAL (F1): this runs from the tap-time render's resume chain
+  // (tryResume), so it must return the LATEST per-mode handler from the
+  // ref — never this render's closures. The tap-time handler closes over
+  // the tap-time pending state (pendingDose === null), so a turn-2 "हाँ"
+  // would skip the confirm branch and fail. The ref is synced after
+  // every render; the fallback covers only the first commit, before any
+  // listen can exist.
   function handlerForMode(mode) {
+    const latest = handlersRef.current
+    if (latest) {
+      if (mode === 'dose') return latest.dose
+      if (mode === 'symptom') return latest.symptom
+      if (mode === 'addmed') return latest.addmed
+      if (mode === 'checkin') return latest.checkin
+      if (mode === 'remaining') return latest.remaining
+      // Any other unknown mode is a programming error — fall back to the
+      // dose flow, never check-in.
+      return latest.dose
+    }
     if (mode === 'dose') return handleDoseSpeech
     if (mode === 'symptom') return handleSymptomSpeech
     if (mode === 'addmed') return handleAddMedSpeech
@@ -1077,6 +1147,17 @@ export default function App() {
     const time = parseTimeFor(text)
     const name = extractMedNameFor(text)
     if (!name) {
+      registerVoiceFail()
+      say(L('addMedNotUnderstood'))
+      return
+    }
+    // A bare "हाँ" / "yes" is an answer, never a medicine name: without
+    // this guard a first-turn "हाँ" in add-medicine mode created a
+    // medicine literally called "हाँ" (F1). Only the whole extracted
+    // name being a yes/no word triggers it — "हाँ, बीपी की गोली" still
+    // extracts a real name and proceeds.
+    const bareYesNo = ['हाँ', 'हां', 'हा', 'हाँ जी', 'जी हाँ', 'haan', 'han', 'ha', 'ji haan', 'yes', 'no', 'नहीं', 'नही', 'nahi', 'naahi', 'nahin']
+    if (bareYesNo.includes(name.trim().toLowerCase())) {
       registerVoiceFail()
       say(L('addMedNotUnderstood'))
       return
