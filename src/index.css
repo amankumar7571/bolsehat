@@ -2,3 +2,23 @@
 :root {
   font-family: "Noto Sans Devanagari", "Nirmala UI", "Mangal", system-ui, sans-serif;
 }
+
+/* Error boundary fallback (main.jsx): plain classes, no inline styles —
+   the CSP no longer allows 'unsafe-inline', so this screen must not
+   rely on style={} attributes. */
+.error-boundary {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 24px;
+  font-family: system-ui, sans-serif;
+  font-size: 1.4rem;
+}
+.error-boundary button {
+  font-size: 1.4rem;
+  padding: 14px 22px;
+  background: #2e7d32;
+  color: #fff;
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+}

@@ -18,14 +18,13 @@ class ErrorBoundary extends Component {
   render() {
     if (this.state.hasError) {
       return (
-        <div style={{ maxWidth: 760, margin: '0 auto', padding: 24, fontFamily: 'system-ui, sans-serif', fontSize: '1.4rem' }}>
+        <div className="error-boundary">
           <h1>🩺 बोलसेहत</h1>
           <p>माफ़ कीजिए — ऐप में कुछ गड़बड़ हो गई है। आपकी दवाइयाँ सहेजी हुई हैं, घबराइए नहीं।</p>
           <p>Sorry — something went wrong in the app. Your medicines are saved, please don’t worry.</p>
           <p>
             <button
               type="button"
-              style={{ fontSize: '1.4rem', padding: '14px 22px', background: '#2e7d32', color: '#fff', border: 'none', borderRadius: 12, cursor: 'pointer' }}
               onClick={() => window.location.reload()}
             >
               फिर से खोलिए / Reopen

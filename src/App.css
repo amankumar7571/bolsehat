@@ -133,6 +133,7 @@ button:focus-visible, input:focus-visible, a:focus-visible {
   font-size: 1.8rem;
   font-weight: 700;
   padding: 20px;
+  min-height: 48px;
   background: #b71c1c;
   color: #fff;
   margin: 8px 0;
@@ -144,6 +145,7 @@ button:focus-visible, input:focus-visible, a:focus-visible {
   font-size: 1.5rem;
   font-weight: 700;
   padding: 16px 22px;
+  min-height: 48px;
   background: #2e7d32;
   color: #fff;
   margin: 6px 6px 6px 0;
