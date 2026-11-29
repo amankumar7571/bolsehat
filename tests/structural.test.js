@@ -70,8 +70,12 @@ test('B2: stale TTS onend cannot fire a superseded onEnd', () => {
 })
 
 test('B3: recogRef is nulled when a result arrives, not only on end', () => {
-  const onresult = appSource.slice(appSource.indexOf('recog.onresult'), appSource.indexOf('recog.onerror'))
-  assert.ok(onresult.includes('if (recogRef.current === recog) recogRef.current = null'), 'onresult must clear recogRef')
+  // Fix pass 8 moved acceptance into finalize() (quiet-grace): the
+  // turn is only accepted after GRACE_MS with no new speech, so the
+  // nulling lives there now, not in onresult itself.
+  const finalize = appSource.slice(appSource.indexOf('const finalize = () => {'), appSource.indexOf('recog.onresult'))
+  assert.ok(finalize.includes('if (recogRef.current === recog)'), 'finalize must clear recogRef when a turn is accepted')
+  assert.ok(finalize.includes('recogRef.current = null'), 'finalize must null recogRef')
 })
 
 test('B5: cancelling the share sheet never copies the symptom summary', () => {
@@ -81,7 +85,7 @@ test('B5: cancelling the share sheet never copies the symptom summary', () => {
 })
 
 test('B11: a silent onend is a soft failure, and spoken stop works', () => {
-  assert.ok(appSource.includes('isStopCommand(best)'), 'the stop command must be checked on every transcript')
+  assert.ok(appSource.includes('isStopCommand(full)'), 'the stop command must be checked on every transcript')
   const onend = appSource.slice(appSource.indexOf('recog.onend'), appSource.indexOf('try {', appSource.indexOf('recog.onend')))
   assert.ok(onend.includes("loopStateRef.current === LOOP_STATES.LISTENING"), 'a silent onend must be detected')
   assert.ok(onend.includes("loopEvent({ type: 'error', kind: 'soft' })"), 'a silent onend is a soft failure, not a strand')
