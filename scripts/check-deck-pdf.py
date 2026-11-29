@@ -34,7 +34,7 @@ PDF = ROOT / "bolsehat-pitch-deck.pdf"
 REQUIRED = [
     "Prototype — not a medical device",
     "no tracking of your logged health data",
-    "the app computes the weekly voice-confirmed share",
+    "the app computes the weekly voice-initiated share",
     "acknowledged on the elder",
     "cannot attribute the tap",
     "opens in the share sheet (or copies, ready to paste)",
