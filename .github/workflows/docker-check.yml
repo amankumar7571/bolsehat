@@ -17,11 +17,17 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '24'
       - name: Install dependencies
         run: npm ci
+      - name: Dependency audit (gating — fails on high or worse)
+        # Evidences the audit for THIS commit: the old step was
+        # continue-on-error in the Docker job and proved nothing.
+        # `npm audit` cannot run on the dev sandbox (registry 403), so
+        # the CI run is the audit evidence for this commit.
+        run: npm audit --audit-level=high
       - name: Build
         run: npm run build
       - name: Test
@@ -101,6 +107,13 @@ jobs:
             echo "$HEADERS_ASSET" | grep -qi "^$H:" || { echo "Missing $H on $ASSET"; exit 1; }
           done
           echo "Security headers verified on both document and asset"
+          # Values, not just presence: a typo'd CSP or a microphone=()
+          # policy used to pass the presence check above.
+          for TARGET in "$HEADERS_DOC" "$HEADERS_ASSET"; do
+            echo "$TARGET" | grep -qi "Permissions-Policy: microphone=(self)" || { echo "Permissions-Policy does not allow microphone=(self)"; exit 1; }
+            echo "$TARGET" | grep -qi "Content-Security-Policy: default-src 'self'" || { echo "CSP does not start with default-src 'self'"; exit 1; }
+          done
+          echo "Header values verified (microphone=(self), CSP default-src 'self')"
       - name: Verify Cache-Control and the SPA fallback
         run: |
           DOC_CC=$(curl -fsS -D - -o /dev/null http://localhost:8080/ | grep -i "^Cache-Control:" | tr -d '\r')
@@ -112,9 +125,6 @@ jobs:
           echo "$ASSET_CC" | grep -qi "public, immutable" || { echo "Asset is not public, immutable"; exit 1; }
           curl -fsS http://localhost:8080/some-route | grep -q "बोलसेहत" || { echo "SPA fallback did not serve index.html"; exit 1; }
           echo "Cache-Control and SPA fallback OK"
-      - name: Dependency audit (informational — must not fail the Docker gate)
-        continue-on-error: true
-        run: npm audit --audit-level=high
       - name: Stop the app
         if: always()
         run: docker compose down
