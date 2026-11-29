@@ -2,6 +2,8 @@
 // Single source of truth for Hindi numerals: every numeral regex in this
 // file is derived from Object.keys(HINDI_NUM) — never hand-written twice.
 
+import { escapeRegExp } from './parseShared.js'
+
 export const HINDI_NUM = {
   एक: 1, दो: 2, तीन: 3, चार: 4, पाँच: 5, पांच: 5, छह: 6, सात: 7, आठ: 8, नौ: 9,
   दस: 10, ग्यारह: 11, बारह: 12, तेरह: 13, चौदह: 14, पंद्रह: 15, सोलह: 16,
@@ -30,10 +32,6 @@ export function normalizeText(text) {
 // Numeral alternation derived from the single HINDI_NUM source of truth.
 const NUM_WORDS = Object.keys(HINDI_NUM).sort((a, b) => b.length - a.length).join('|')
 const NUM_PATTERN = `(?:\\d+|${NUM_WORDS})`
-
-function escapeRegExp(s) {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
 
 /**
  * Whole-word match (Unicode-aware). \b does not work for Devanagari, so we
@@ -283,16 +281,32 @@ export function extractMedName(text) {
   return t.replace(/\s+/g, ' ').trim()
 }
 
+// Generic words stripped when matching a medicine by spoken name, in
+// BOTH languages: "I took the vitamin tablet" must match the Vitamin
+// tablet, not the first seed (BP) — "tablet"/"medicine" used to survive
+// the strip and match nothing distinctive, so seed order decided.
+const MED_GENERIC_STRIP = /की|का|के|गोली|दवाई|दवा|tablet|tablets|medicine|pill|pills|dose/g
+
 export function findMedBySpeech(meds, text) {
   const t = normalizeText(text)
   return meds.find((med) => {
-    const words = normalizeText(med.name).replace(/की|का|के|गोली|दवाई|दवा/g, ' ').trim().split(/\s+/)
+    const words = normalizeText(med.name).replace(MED_GENERIC_STRIP, ' ').trim().split(/\s+/)
     return words.some((w) => w.length > 1 && hasWord(t, w))
   })
 }
 
 export function normalizeMedName(name) {
-  return normalizeText(name).replace(/की|का|के|गोली|दवाई|दवा/g, ' ').replace(/\s+/g, ' ').trim()
+  return normalizeText(name).replace(MED_GENERIC_STRIP, ' ').replace(/\s+/g, ' ').trim()
+}
+
+/**
+ * Spoken stop command — "रुकिए" / "रुको" / "रुक" in Hindi, "stop" in
+ * English. The deck promises it stops listening, so it is checked
+ * before any flow handler treats the transcript as a dose or symptom.
+ */
+export function isStopCommand(text) {
+  if (hasWord(text, 'रुकिए') || hasWord(text, 'रुको') || hasWord(text, 'रुक')) return true
+  return /\bstop\b/i.test(normalizeText(text))
 }
 
 // ---------- 12-hour Hindi time display ----------
@@ -314,8 +328,10 @@ export function formatTimeHindi(hhmm) {
 // ---------- Evening check-in moods ----------
 export function parseMood(text) {
   const t = normalizeText(text)
-  if (hasAnyWord(t, ['बहुत अच्छा', 'अच्छा', 'बढ़िया', 'अच्छा हूँ', 'achha', 'accha', 'badhiya', 'बहुत बढ़िया'])) return 'accha'
+  // Negations FIRST: "अच्छा नहीं" contains the whole word "अच्छा", so
+  // checking accha first misheard "today was not good" as good.
   if (hasAnyWord(t, ['खराब', 'बुरा', 'अच्छा नहीं', 'ठीक नहीं', 'kharab', 'bura', 'तबीयत खराब'])) return 'kharab'
+  if (hasAnyWord(t, ['बहुत अच्छा', 'अच्छा', 'बढ़िया', 'अच्छा हूँ', 'achha', 'accha', 'badhiya', 'बहुत बढ़िया'])) return 'accha'
   if (hasAnyWord(t, ['ठीक', 'ठीक-ठाक', 'ठीक है', 'ठीक हूँ', 'theek', 'ठीक ठाक', 'चल रहा'])) return 'theek'
   return null
 }
