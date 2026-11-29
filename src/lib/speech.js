@@ -121,6 +121,14 @@ export function voiceStatus(lang = 'hi') {
   return findVoice(key, voices) ? (key === 'en' ? 'english' : 'hindi') : 'fallback'
 }
 
+/** Max times the TTS fallback timer re-arms while the engine still
+ * reports `speaking` (6 × 5 s after the first estimate): a stalled
+ * engine used to re-arm forever and strand the loop in SPEAKING, since
+ * the loop's resume budget does not bound this timer. After the cap,
+ * done() fires — the utterance may still be speaking in the
+ * background, but the loop resumes instead of hanging. */
+export const MAX_FALLBACK_REARMS = 6
+
 /**
  * Speak text (slow, warm: rate 0.9) in the given language ('hi' | 'en',
  * default 'hi' for safety). `onEnd` fires when the utterance finishes
@@ -184,11 +192,16 @@ export function speak(text, lang = 'hi', onEnd) {
     // If the utterance is STILL speaking when the estimate expires (a slow
     // voice / slow device), re-arm instead of firing: resuming the listen
     // loop while TTS is still speaking makes the app transcribe its own
-    // reply as user speech.
+    // reply as user speech. The re-arms are CAPPED (MAX_FALLBACK_REARMS):
+    // an engine that reports `speaking` forever used to strand the loop
+    // in SPEAKING indefinitely — after the cap, done() fires anyway.
+    let rearms = 0
     const scheduleFallback = (ms) => {
       timerId = setTimeout(() => {
         if (epoch !== speakEpoch) return
         if (typeof window !== 'undefined' && window.speechSynthesis && window.speechSynthesis.speaking) {
+          if (rearms >= MAX_FALLBACK_REARMS) { done(); return }
+          rearms += 1
           scheduleFallback(5000)
           return
         }

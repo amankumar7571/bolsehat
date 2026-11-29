@@ -13,14 +13,15 @@
 // ctx carries what the mode needs: meds, pendingConfirm (a yes/no
 // is expected), pendingSymptom, awaitingAnswer, pendingCheckin.
 
-import { parseSymptom, parseYesNo, parseTimeFromSpeech, extractMedName, findMedBySpeech } from './parseHindi.js'
+import { parseSymptom, parseYesNo, parseTimeFromSpeech, extractMedName, findMedBySpeech, isStopCommand } from './parseHindi.js'
 import { parseSymptomEn, parseYesNoEn, parseTimeEn, extractMedNameEn } from './parseEnglish.js'
 import { resolveCheckin } from './checkin.js'
+import { parseWithFallback } from './parseShared.js'
 
 function parseYesNoFor(text, lang) {
-  const primary = lang === 'en' ? parseYesNoEn(text) : parseYesNo(text)
-  if (primary) return primary
-  return lang === 'en' ? parseYesNo(text) : parseYesNoEn(text)
+  // One shared primary-then-fallback chain (parseShared.js) instead of
+  // a local copy: yes/no answers fall back cross-language either way.
+  return parseWithFallback(text, lang, parseYesNo, parseYesNoEn)
 }
 
 function parseSymptomFor(text, lang) {
@@ -38,12 +39,18 @@ function scoreDose(text, lang, ctx) {
 
 function scoreSymptom(text, lang, ctx) {
   if (ctx.pendingSymptom) return parseYesNoFor(text, lang) ? 2 : 0
+  // Score grows with the number of matched symptoms (1 + count): a
+  // fuller transcript wins the tie-break, so "bukhar aur khansi"
+  // (2 symptoms) beats "bukhar" (1) instead of the flat 2-if-any
+  // silently dropping the cough. A yes/no answer still scores 1, so
+  // a symptom always beats a bare yes/no in the clarifying flow.
   if (ctx.awaitingAnswer) {
     const parsed = parseSymptomFor(text, lang)
-    if (parsed.symptoms.length > 0) return 2
+    if (parsed.symptoms.length > 0) return parsed.symptoms.length + 1
     return parseYesNoFor(text, lang) ? 1 : 0
   }
-  return parseSymptomFor(text, lang).symptoms.length > 0 ? 2 : 0
+  const count = parseSymptomFor(text, lang).symptoms.length
+  return count > 0 ? count + 1 : 0
 }
 
 function scoreRemaining(text, lang, ctx) {
@@ -83,6 +90,11 @@ const SCORERS = {
 export function pickBestAlternative(alternatives, mode, lang, ctx = {}) {
   const list = (alternatives || []).map((a) => String(a || '').trim()).filter(Boolean)
   if (list.length === 0) return ''
+  // A stop command on ANY alternative wins before scoring: the picked
+  // best used to swallow it ("rukiye" ranked below "bukhar hai", so
+  // the stop was lost and the symptom flow ran instead).
+  const stop = list.find((a) => isStopCommand(a))
+  if (stop) return stop
   if (list.length === 1) return list[0]
   const score = SCORERS[mode] || null
   if (!score) return list[0]

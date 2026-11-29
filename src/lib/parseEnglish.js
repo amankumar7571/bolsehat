@@ -4,7 +4,7 @@
 // ambiguity — "yesterday" and "tomorrow" are distinct words, so there is
 // no kal flow in English mode (kalAmbiguous is always false).
 
-import { escapeRegExp, applyPeriodEn, PERIOD_DEFAULTS, SPECIFIC_PAIN_KEYS } from './parseShared.js'
+import { escapeRegExp, applyPeriodEn, PERIOD_DEFAULTS, SPECIFIC_PAIN_KEYS, RED_FLAGS } from './parseShared.js'
 
 /** Lower-case, collapse whitespace. */
 export function normalizeEn(text) {
@@ -59,7 +59,6 @@ export const SYMPTOMS_EN = [
 
 // Specific pain symptoms whose presence suppresses the generic "body pain".
 const SPECIFIC_PAIN_EN = SPECIFIC_PAIN_KEYS
-export const RED_FLAGS_EN = ['seene-dard', 'saans', 'behosh', 'bp-sugar']
 
 const SEVERITY_STRONG_EN = ['very severe', 'severe', 'very bad', 'really bad', 'terrible', 'unbearable', 'very strong', 'extremely bad']
 const SEVERITY_MEDIUM_EN = ['moderate', 'medium', 'a bit bad', 'somewhat bad', 'bad', 'middling']
@@ -127,7 +126,7 @@ export function parseSymptomEn(text) {
   const severity = parseSeverityEn(t)
   const since = parseSinceEn(t)
   const redFlag =
-    found.some((s) => RED_FLAGS_EN.includes(s.key)) ||
+    found.some((s) => RED_FLAGS.includes(s.key)) ||
     (found.some((s) => s.key === 'bukhaar') && severity === 'severe')
   return { symptoms: found, severity, since, kalAmbiguous: false, redFlag }
 }

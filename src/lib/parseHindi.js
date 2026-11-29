@@ -2,7 +2,7 @@
 // Single source of truth for Hindi numerals: every numeral regex in this
 // file is derived from Object.keys(HINDI_NUM) — never hand-written twice.
 
-import { escapeRegExp, SPECIFIC_PAIN_KEYS, applyPeriodEn, PERIOD_DEFAULTS } from './parseShared.js'
+import { escapeRegExp, SPECIFIC_PAIN_KEYS, RED_FLAGS, applyPeriodEn, PERIOD_DEFAULTS } from './parseShared.js'
 
 export const HINDI_NUM = {
   एक: 1, दो: 2, तीन: 3, चार: 4, पाँच: 5, पांच: 5, छह: 6, सात: 7, आठ: 8, नौ: 9,
@@ -94,7 +94,6 @@ export const SYMPTOMS = [
 
 // Specific pain symptoms whose presence suppresses the generic "दर्द".
 const SPECIFIC_PAIN = SPECIFIC_PAIN_KEYS
-export const RED_FLAGS = ['seene-dard', 'saans', 'behosh', 'bp-sugar']
 
 const SEVERITY_STRONG = ['बहुत तेज', 'बहुत ज़्यादा', 'बहुत ज्यादा', 'तेज़', 'तेज', 'बहुत तेज़', 'bahut tez', 'tez', 'bahut zyada', 'bahut zyaada']
 const SEVERITY_MEDIUM = ['मध्यम', 'थोड़ा ज़्यादा', 'थोड़ा ज्यादा', 'बीच का', 'बीच में', 'madhyam', 'thoda zyada', 'beech ka', 'beech mein', 'beech me']
@@ -123,7 +122,9 @@ function parseSince(text) {
   if (hasWord(t, 'कल') || hasWord(t, 'kal')) return { since: '', kalAmbiguous: true }
   // परसों (day before yesterday) and हफ्ते भर (about a week) have no
   // numeral, so they need explicit branches, not the numeral regex.
-  if (hasWord(t, 'परसों') || hasWord(t, 'parson')) return { since: 'परसों से', kalAmbiguous: false }
+  // 'parso' is the common Roman spelling (recognition returns Hinglish);
+  // 'parson' is the rarer variant, kept for coverage.
+  if (hasWord(t, 'परसों') || hasWord(t, 'parson') || hasWord(t, 'parso')) return { since: 'परसों से', kalAmbiguous: false }
   if (hasWord(t, 'हफ्ते भर') || hasWord(t, 'hafte bhar')) return { since: '1 हफ्ते से', kalAmbiguous: false }
   // Roman-Hindi "since": translate Roman numerals and unit words to
   // Devanagari so the same regex covers "teen din se", "ek hafte se"
@@ -194,9 +195,9 @@ export function mergeSymptomDraft(previous, parsed) {
 // Only time words are translated (not symptom words), and only ASCII
 // tokens are touched, so Devanagari text passes through unchanged.
 const ROMAN_TIME = {
-  raat: 'रात', subah: 'सुबह', shaam: 'शाम', sham: 'शाम', dopehar: 'दोपहर',
-  baje: 'बजे', bajkar: 'बजकर', minute: 'मिनट', minutes: 'मिनट',
-  saade: 'साढ़े', sadhe: 'साढ़े', sava: 'सवा', paune: 'पौने',
+  raat: 'रात', subah: 'सुबह', subha: 'सुबह', shaam: 'शाम', sham: 'शाम', dopehar: 'दोपहर', dopahar: 'दोपहर',
+  baje: 'बजे', bajey: 'बजे', bajkar: 'बजकर', minute: 'मिनट', minutes: 'मिनट',
+  saade: 'साढ़े', sade: 'साढ़े', sadhe: 'साढ़े', sava: 'सवा', paune: 'पौने',
   ek: 'एक', do: 'दो', teen: 'तीन', chaar: 'चार', char: 'चार',
   paanch: 'पाँच', panch: 'पाँच', chhah: 'छह', chhe: 'छह',
   saat: 'सात', aath: 'आठ', nau: 'नौ', dus: 'दस', das: 'दस',
@@ -386,6 +387,11 @@ export function normalizeMedName(name) {
  */
 export function isStopCommand(text) {
   if (hasWord(text, 'रुकिए') || hasWord(text, 'रुको') || hasWord(text, 'रुक') || hasWord(text, 'बस करो') || hasWord(text, 'बस')) return true
+  // Roman-Hindi spellings (recognition returns Hinglish): "rukiye"
+  // was not a stop command at all, so a Roman "रुकिए" ran the flow
+  // instead of stopping it. Whole-word only — "ruk" must not match
+  // inside "rukiye" (hasWord enforces the boundary).
+  if (hasWord(text, 'rukiye') || hasWord(text, 'ruko') || hasWord(text, 'ruk') || hasWord(text, 'bas karo') || hasWord(text, 'bas')) return true
   return /\bstop\b/i.test(normalizeText(text))
 }
 

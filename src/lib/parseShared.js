@@ -18,6 +18,12 @@ export function escapeRegExp(s) {
 export const SPECIFIC_PAIN_KEYS = ['sir-dard', 'pet-dard', 'seene-dard', 'gale', 'ghutne-dard', 'kamar-dard', 'kaan-aankh']
 
 /**
+ * Red-flag symptom keys — one list for both parsers (was byte-identical
+ * as RED_FLAGS in parseHindi.js and RED_FLAGS_EN in parseEnglish.js).
+ */
+export const RED_FLAGS = ['seene-dard', 'saans', 'behosh', 'bp-sugar']
+
+/**
  * Default hour for a bare part of the day (no clock time given):
  * morning 08:00, afternoon 14:00, evening 20:00, night 21:00. The
  * default is never saved silently — the add-medicine confirm step

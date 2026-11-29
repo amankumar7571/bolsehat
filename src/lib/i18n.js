@@ -32,12 +32,13 @@ export const STRINGS = {
     onboardStep3: '3️⃣ तबीयत खराब लगे तो बोलिए — “मुझे बुखार है”',
     onboardStep4: '4️⃣ शाम को बताइए — आज अच्छा, ठीक-ठाक, या खराब रहा',
     onboardAutoListen: 'हर जवाब के बाद ऐप अपने आप फिर से सुनने लगता है — माइक सिर्फ़ एक बार दबाइए; रोकने के लिए “रुकिए” दबाइए।',
-    onboardSpoken: 'बोलसेहत में सब कुछ बोलकर होता है। दवाई ली हो तो माइक दबाकर बोलिए। आज की बची हुई दवाई पूछिए। तबीयत खराब लगे तो बोलिए। शाम को बताइए आज कैसा रहा। हर जवाब के बाद ऐप अपने आप फिर से सुनने लगता है — माइक सिर्फ़ एक बार दबाइए। कुछ भी अपने आप परिवार को नहीं जाता; इस ऐप में कोई ताला नहीं है।',
+    onboardSpoken: 'बोलसेहत में सब कुछ बोलकर होता है। दवाई ली हो तो माइक दबाकर बोलिए। आज की बची हुई दवाई पूछिए। तबीयत खराब लगे तो बोलिए। शाम को बताइए आज कैसा रहा। हर जवाब के बाद ऐप अपने आप फिर से सुनने लगता है — माइक सिर्फ़ एक बार दबाइए। कुछ भी अपने आप परिवार को नहीं जाता; इस ऐप में कोई ताला नहीं है। आवाज़ Google की स्पीच सेवा से पहचानी जाती है — ऑडियो Google के सर्वर पर जाता है।',
     onboardPrivacyTitle: '🔒 आपकी जानकारी और सुरक्षा',
     onboardPrivacy1: 'आपकी दवाइयाँ और हिसाब सिर्फ़ इसी डिवाइस में रहते हैं — कोई खाता नहीं, कोई सर्वर नहीं, कोई ट्रैकिंग नहीं।',
     onboardPrivacy2: 'आवाज़ Chrome में Google की स्पीच सेवा से पहचानी जाती है (ऑनलाइन) — ऑडियो डिवाइस पर नहीं, Google के सर्वर पर जाता है।',
     onboardPrivacy3: 'कुछ भी परिवार को अपने आप नहीं भेजा जाता — सिर्फ़ तब, जब आप “शेयर” या “परिवार को बताइए” दबाते हैं।',
     onboardPrivacy4: 'यह ऐप निदान नहीं करता और डॉक्टर की जगह नहीं लेता। यह एक प्रोटोटाइप है, मेडिकल डिवाइस नहीं। गंभीर लक्षण पर तुरंत परिवार या डॉक्टर से संपर्क करें।',
+    onboardPrivacy5: 'आवाज़ से बोली गई बातें आस-पास सुनाई देती हैं — ऐप बोलकर जवाब देता है, इसलिए कमरे में मौजूद लोग दवाई के नाम और लक्षण सुन सकते हैं।',
     onboardSharedDevice: 'इस ऐप में कोई ताला या पिन नहीं है — फ़ोन जिसके हाथ में होगा, वह आपकी जानकारी देख, शेयर या मिटा सकता है।',
     onboardStart: 'मैं सहमत हूँ — शुरू कीजिए',
     onboardHearAgain: '🔊 फिर से सुनिए',
@@ -120,9 +121,10 @@ export const STRINGS = {
     alertsTitle: '🚨 परिवार के लिए अलर्ट',
     alertsHint: 'लाल निशान या छूटी हुई दवाई पर यहाँ अलर्ट बनता है। इसे शेयर करके परिवार को बताइए — इस ऐप में SMS नहीं है, अलर्ट शेयर से ही परिवार तक पहुँचता है।',
     shareConsentNote: 'शेयर करने से पहले बुज़ुर्ग की सहमति ज़रूरी है — बिना सहमति के कुछ साझा नहीं होता।',
+    shareConfirmAsk: 'पहली बार शेयर कर रहे हैं — क्या बुज़ुर्ग ने शेयर करने की सहमति दी है?',
     alertsEmpty: 'अभी कोई अलर्ट नहीं है।',
     alertShareBtn: '📤 परिवार को बताइए',
-    alertMarkSeenBtn: '✅ देखा गया',
+    alertMarkSeenBtn: '✅ इस डिवाइस पर देखा गया',
     alertSeenStatus: '✅ इस डिवाइस पर देखा गया',
     alertSentStatus: '📤 भेजा गया',
     alertCopiedStatus: '📤 कॉपी हो गया — अभी भेजा नहीं गया',
@@ -187,7 +189,7 @@ export const STRINGS = {
     switchLeaving: 'ठीक है, इसे छोड़ दिया — अब आप क्या करना चाहते हैं?',
     micStartFail: 'आवाज़ शुरू नहीं हो पाई। कृपया फिर से कोशिश कीजिए।',
     saveFailDose: 'दवाई दर्ज नहीं हो पाई — आपके ब्राउज़र में जानकारी सहेजी नहीं जा रही है। कृपया प्राइवेट मोड से बाहर आकर फिर कोशिश कीजिए।',
-    weekAckSummary: 'इस हफ़्ते: {total} रेड-फ़्लैग अलर्ट में से {within10} दस मिनट के अंदर स्वीकार हुए ({pct}%)।',
+    weekAckSummary: 'इस हफ़्ते: {total} रेड-फ़्लैग अलर्ट (लक्षणों वाले ही) में से {within10} दस मिनट के अंदर स्वीकार हुए ({pct}%)।',
     weekAckNone: 'इस हफ़्ते कोई रेड-फ़्लैग अलर्ट नहीं है।',
     weekVoiceShare: 'इस हफ़्ते आवाज़ से शुरू: {voice} / {scheduled} तय खुराकें ({pct}%)।',
     weekVoiceFirst: 'पहला हफ़्ता ({start} से {end}): आवाज़ से शुरू {voice} / {scheduled} ({pct}%) — पायलट तुलना के लिए आधार।',
@@ -224,7 +226,8 @@ export const STRINGS = {
     sinceUnclear: 'कब से है, यह अभी साफ़ नहीं हुआ — कृपया बताइए: आज से, कल से, या कितने दिन से?',
     severityUnclear: 'कितना तेज़ है, यह अभी साफ़ नहीं हुआ — कृपया बताइए: हल्का, मध्यम, या तेज़?',
     symptomConfirm: 'आपने कहा — {labels} है{sincePart}{severityPart}। क्या यह सही है? हाँ या नहीं बोलिए।',
-    symptomConfirmNo: 'ठीक है, यह सारांश हट गया। कृपया लक्षण फिर से बोलिए।',
+    symptomConfirmNo: 'ठीक है, सारांश अभी सहेजा नहीं गया। बताइए क्या गलत है।',
+    symptomCorrectQuestion: 'क्या गलत है — लक्षण, कब से, या कितना तेज़? बताइए।',
     symptomConfirmAskYesNo: 'कृपया हाँ या नहीं बोलिए — क्या यह सारांश सही है?',
     redFlagAlert: 'लाल निशान: {labels}{sincePart}{severityPart} — कृपया तुरंत परिवार को सूचित करें।',
     symptomSavedRed: 'सारांश दर्ज हो गया है। यह लक्षण गंभीर हो सकता है — कृपया तुरंत परिवार को सूचित करें।',
@@ -312,12 +315,13 @@ export const STRINGS = {
     onboardStep3: '3️⃣ If you feel unwell, say — “I have a fever”',
     onboardStep4: '4️⃣ In the evening, tell me — today was good, okay, or bad',
     onboardAutoListen: 'After each reply the app listens again on its own — tap the mic once; tap “Stop” to end it.',
-    onboardSpoken: 'In BolSehat everything happens by speaking. When you have taken a medicine, tap the mic and say so. Ask which medicines are left today. If you feel unwell, say so. In the evening, tell me how today was. After each reply the app listens again on its own — tap the mic once. Nothing goes to your family on its own; there is no lock on this app.',
+    onboardSpoken: 'In BolSehat everything happens by speaking. When you have taken a medicine, tap the mic and say so. Ask which medicines are left today. If you feel unwell, say so. In the evening, tell me how today was. After each reply the app listens again on its own — tap the mic once. Nothing goes to your family on its own; there is no lock on this app. Your voice is recognised by Google’s speech service — the audio goes to Google’s servers.',
     onboardPrivacyTitle: '🔒 Your information and safety',
     onboardPrivacy1: 'Your medicines and records stay only on this device — no account, no server, no tracking.',
     onboardPrivacy2: 'Your voice is recognised by Google’s speech service in Chrome (online) — the audio goes to Google’s servers, not just your device.',
     onboardPrivacy3: 'Nothing is sent to your family automatically — only when you tap “Share” or “Tell family”.',
     onboardPrivacy4: 'This app does not diagnose and is not a substitute for a doctor. It is a prototype, not a medical device. For serious symptoms, contact your family or doctor immediately.',
+    onboardPrivacy5: 'Spoken words can be heard nearby — the app answers aloud, so people in the room can hear medicine names and symptoms.',
     onboardSharedDevice: 'This app has no lock or PIN — anyone holding the phone can see, share or erase your information.',
     onboardStart: 'I agree — let’s start',
     onboardHearAgain: '🔊 Hear it again',
@@ -400,9 +404,10 @@ export const STRINGS = {
     alertsTitle: '🚨 Alerts for family',
     alertsHint: 'An alert appears here for a red flag or a missed medicine. Share it to tell your family — this app has no SMS, so the alert reaches family only when you share it.',
     shareConsentNote: 'Sharing needs the elder’s agreement first — nothing is shared without it.',
+    shareConfirmAsk: 'Sharing for the first time — has the elder agreed to share?',
     alertsEmpty: 'There are no alerts right now.',
     alertShareBtn: '📤 Tell family',
-    alertMarkSeenBtn: '✅ Seen',
+    alertMarkSeenBtn: '✅ Seen on this device',
     alertSeenStatus: '✅ Marked as seen on this device',
     alertSentStatus: '📤 Sent',
     alertCopiedStatus: '📤 Copied — not yet sent',
@@ -467,7 +472,7 @@ export const STRINGS = {
     switchLeaving: 'Okay, leaving that — what would you like to do?',
     micStartFail: 'Voice input could not start. Please try again.',
     saveFailDose: 'The medicine could not be recorded — your browser is not saving information. Please leave private mode and try again.',
-    weekAckSummary: 'This week: {within10} of {total} red-flag alerts acknowledged within 10 minutes ({pct}%).',
+    weekAckSummary: 'This week: {within10} of {total} red-flag alerts (symptom red flags only) acknowledged within 10 minutes ({pct}%).',
     weekAckNone: 'No red-flag alerts this week.',
     weekVoiceShare: 'This week started by voice: {voice} of {scheduled} scheduled doses ({pct}%).',
     weekVoiceFirst: 'First week ({start} to {end}): {voice} of {scheduled} started by voice ({pct}%) — the pilot baseline.',
@@ -504,7 +509,8 @@ export const STRINGS = {
     sinceUnclear: 'It is still not clear since when — please tell me: today, yesterday, or how many days?',
     severityUnclear: 'It is still not clear how severe — please tell me: mild, moderate, or severe?',
     symptomConfirm: 'You said — {labels}{sincePart}{severityPart}. Is that correct? Say yes or no.',
-    symptomConfirmNo: 'Okay, this summary is gone. Please say your symptoms again.',
+    symptomConfirmNo: 'Okay, the summary is not saved yet. Tell me what is wrong.',
+    symptomCorrectQuestion: 'What is wrong — the symptom, since when, or how severe? Tell me.',
     symptomConfirmAskYesNo: 'Please say yes or no — is this summary correct?',
     redFlagAlert: 'Red flag: {labels}{sincePart}{severityPart} — please tell your family immediately.',
     symptomSavedRed: 'The summary is recorded. This symptom can be serious — please tell your family immediately.',
@@ -611,6 +617,20 @@ export function capSpokenNames(names, lang) {
   const rest = names.length - shown.length
   if (rest === 0) return shown.join(', ')
   return `${shown.join(', ')}, ${t(lang, 'moreNames', { count: rest })}`
+}
+
+/**
+ * Cap a JOINED spoken utterance (the reminder tick joins two capped
+ * lists plus two templates): worst case ≈ 620 chars ≈ 62 s of TTS vs
+ * the 30 s fallback estimate. Cut at ~300 chars on a word boundary,
+ * so no medicine name is cut in half; a single over-long word is
+ * hard-cut instead of returning empty.
+ */
+export function capUtterance(text, maxChars = 300) {
+  const s = String(text || '')
+  if (s.length <= maxChars) return s
+  const cut = s.slice(0, maxChars).replace(/\s+\S*$/, '')
+  return cut.length > 0 ? cut : s.slice(0, maxChars)
 }
 
 /** "14:00" → "दोपहर 2:00 बजे" (hi) or "2:00 PM" (en). */
