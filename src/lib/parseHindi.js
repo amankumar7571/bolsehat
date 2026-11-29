@@ -293,7 +293,7 @@ const YES_WORDS = [
 ]
 const NO_WORDS = [
   'नहीं', 'नही', 'नहीं है', 'गलत है', 'गलत', 'नहीं जी',
-  'nahi', 'naahi', 'galat hai', 'galat',
+  'nahi', 'nahin', 'naahi', 'naahin', 'galat hai', 'galat',
   'नाईं', 'नाहिं', 'नाहीं',
 ]
 // NOTE: bare "ना" is deliberately NOT a no-word. As a sentence-final tag
@@ -374,11 +374,13 @@ export function parseMood(text) {
   const t = normalizeText(text)
   // "बुरा नहीं" / "खराब नहीं" = not feeling bad → theek, not kharab:
   // bare "बुरा" below would otherwise mishear it as a bad day.
-  if (hasAnyWord(t, ['बुरा नहीं', 'खराब नहीं', 'bura nahi', 'kharab nahi'])) return 'theek'
+  // "nahin" is the commonest Roman spelling of नहीं.
+  if (hasAnyWord(t, ['बुरा नहीं', 'खराब नहीं', 'bura nahi', 'kharab nahi', 'bura nahin', 'kharab nahin'])) return 'theek'
   // Roman-Hindi negations: "accha nahi lag raha" / "theek nahi hai" —
   // the bare "accha"/"theek" below would otherwise mishear them as
   // good/okay. Checked before the positive branches, same as Devanagari.
-  if (/\b(accha|achha|theek)\s+nahi\b/.test(t)) return 'kharab'
+  // "nahin"/"naahi" spellings invert too.
+  if (/\b(accha|achha|theek)\s+na+hi+n?\b/.test(t)) return 'kharab'
   // Negations FIRST: "अच्छा नहीं" contains the whole word "अच्छा", so
   // checking accha first misheard "today was not good" as good.
   if (hasAnyWord(t, ['खराब', 'बुरा', 'अच्छा नहीं', 'ठीक नहीं', 'kharab', 'bura', 'तबीयत खराब'])) return 'kharab'

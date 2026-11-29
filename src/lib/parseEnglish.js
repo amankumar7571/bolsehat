@@ -238,14 +238,20 @@ export function parseMoodEn(text) {
   // first misheard a bad day as okay/good. "not bad" stays theek.
   if (hasAnyWordEn(t, ['not fine', 'not feeling good', 'not feeling well', 'not feeling fine', 'not good', 'not well', 'not great', 'not so good', 'not ok', 'not okay', 'not alright', 'not happy', 'not feeling ok'])) return 'kharab'
   // Roman-Hindi negations in English mode too: "accha nahi lag raha"
-  // and "theek nahi hai" are a bad day, not good/okay.
-  if (/\b(accha|achha|theek)\s+nahi\b/.test(t)) return 'kharab'
+  // and "theek nahi hai" are a bad day, not good/okay. "nahin"/"naahi"
+  // are common Roman spellings of नहीं — all must invert.
+  if (/\b(accha|achha|theek)\s+na+hi+n?\b/.test(t)) return 'kharab'
   // General rule: "not" + up to two filler words + a positive word.
   // A fixed phrase list cannot enumerate every natural phrasing —
   // "not feeling great", "not so well", "not very good", "not too
   // good", "not doing well" all fell through to accha before this.
   // "not bad" never matches: "bad" is not a positive word.
-  if (/\bnot\b(?:\s+(?:so|very|too|really|quite|rather|feeling|doing|that))*\s+(fine|good|well|great|ok|okay|alright|happy|nice|wonderful|excellent|fantastic|better)\b/.test(t)) return 'kharab'
+  // "at"/"all"/"exactly" are fillers too: "not at all well", "not all
+  // that great", "not exactly well" are bad days, not good ones.
+  if (/\bnot\b(?:\s+(?:so|very|too|really|quite|rather|feeling|doing|that|at|all|exactly))*\s+(fine|good|well|great|ok|okay|alright|happy|nice|wonderful|excellent|fantastic|better)\b/.test(t)) return 'kharab'
+  // "not too bad" / "not that bad" / "not so bad" are idioms for "okay",
+  // not a bad day — the bare-"bad" branch below would misread them.
+  if (/\bnot\b(?:\s+(?:so|very|too|really|quite|rather|feeling|doing|that|at|all|exactly))*\s+(bad|terrible|awful)\b/.test(t)) return 'theek'
   if (hasAnyWordEn(t, ['not bad', 'not feeling bad', 'not feeling terrible', 'not feeling awful', 'so-so', 'okay', 'ok', 'fine', 'alright', 'average', 'decent'])) return 'theek'
   if (hasAnyWordEn(t, ['bad', 'terrible', 'awful', 'unwell', 'sick', 'poorly', 'worst'])) return 'kharab'
   if (hasAnyWordEn(t, ['good', 'great', 'well', 'nice', 'happy', 'wonderful', 'excellent', 'fantastic', 'feeling good', 'felt good'])) return 'accha'
