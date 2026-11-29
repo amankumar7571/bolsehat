@@ -54,6 +54,7 @@ import { SR, srSupported, speak, warmVoices, voiceStatus, isSpeaking } from './l
 import { loopNext, LOOP_STATES, resumeDecision } from './lib/loop.js'
 import { notifSupported, requestNotificationPermission, fireNotification } from './lib/notifications.js'
 import { weeklyAckSummary } from './lib/alerts.js'
+import { pendingQuestionText } from './lib/pendingQuestion.js'
 
 export default function App() {
   const [lang, setLang] = useState(() => loadJSON(KEYS.lang, 'hi', (v) => v === 'hi' || v === 'en'))
@@ -1127,51 +1128,6 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
     setPendingClearLog(false)
   }
 
-  // The current pending question in a given language, so a language
-  // toggle can re-speak it instead of the generic greeting — a voice-first
-  // user mid-confirmation must not lose the question from the primary
-  // instruction channel. Priority matches the order the handlers check.
-  function pendingQuestionText(targetLang) {
-    if (pendingSymptom) {
-      const labels = symptomLabelsFor(pendingSymptom.symptoms, targetLang)
-      const sincePart = pendingSymptom.since ? `, ${translateSince(pendingSymptom.since, targetLang)}` : ''
-      const severityPart = pendingSymptom.severity ? `, ${translateSeverity(pendingSymptom.severity, targetLang)}` : ''
-      return t(targetLang, 'symptomConfirm', { labels, sincePart, severityPart })
-    }
-    if (symptomQuestion) {
-      return t(targetLang, symptomQuestion)
-    }
-    if (pendingDose) {
-      return t(targetLang, 'doseConfirmAsk', { name: medDisplayName(pendingDose, targetLang) })
-    }
-    if (pendingTapDose) {
-      return t(targetLang, 'tapDoseAsk', { name: medDisplayName(pendingTapDose, targetLang) })
-    }
-    if (pendingMed) {
-      if (pendingMed.time) {
-        return t(targetLang, 'addMedConfirm', { name: pendingMed.name, time: formatTimeFor(targetLang, pendingMed.time) })
-      }
-      return t(targetLang, 'addMedAskTime', { name: pendingMed.name })
-    }
-    if (pendingCheckin) {
-      if (todaysCheckin) {
-        return t(targetLang, 'checkinReplaceAsk', {
-          old: moodLabelFor(targetLang, todaysCheckin.mood),
-          mood: moodLabelFor(targetLang, pendingCheckin.mood)
-        })
-      }
-      return t(targetLang, 'checkinConfirmAsk', { mood: moodLabelFor(targetLang, pendingCheckin.mood) })
-    }
-    if (pendingDelete) {
-      return t(targetLang, 'deleteMedAsk', { name: medDisplayName(pendingDelete, targetLang) })
-    }
-    if (awaitingDoseChoice) {
-      const names = remaining.map((m) => medDisplayName(m, targetLang)).join(', ')
-      return t(targetLang, 'doseWhichOne', { names })
-    }
-    return t(targetLang, 'greeting')
-  }
-
   // ---------- Language switch ----------
   function switchLanguage() {
     const next = lang === 'hi' ? 'en' : 'hi'
@@ -1191,7 +1147,7 @@ setAlerts((prev) => [alert, ...prev].slice(0, 100))
     // SPEAKING for say()'s ttsEnd to restart the loop. 'heard' moves
     // LISTENING → SPEAKING and is a no-op from any other state.
     loopEvent({ type: 'heard' })
-    say(pendingQuestionText(next), next)
+    say(pendingQuestionText({ pendingSymptom, symptomQuestion, pendingDose, pendingTapDose, pendingMed, pendingCheckin, todaysCheckin, pendingDelete, awaitingDoseChoice, remaining }, next), next)
   }
 
   const micLabel = (mode, label) => (listening === mode ? L('listeningMic') : label)
