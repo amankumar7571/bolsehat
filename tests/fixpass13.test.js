@@ -109,7 +109,9 @@ test('fix13: dialect pain words map to the right symptom', () => {
 
 test('fix13: dedh baje is 1:30; aadha alone is a duration, not a clock time', () => {
   assert.equal(parseTimeFromSpeech('dedh baje'), '01:30')
-  assert.equal(parseTimeFromSpeech('raat dedh baje'), '13:30')
+  // Fix pass 14 corrected this: रात डेढ़ is 1:30 AM, not 1:30 PM —
+  // रात hours 1–5 are early morning (same rule as "रात 1" = 01:00).
+  assert.equal(parseTimeFromSpeech('raat dedh baje'), '01:30')
   assert.equal(parseTimeFromSpeech('डेढ़ बजे'), '01:30')
   assert.equal(parseTimeFromSpeech('aadha ghanta'), null, '"aadha ghanta" is half an hour from now, not a clock time')
 })
