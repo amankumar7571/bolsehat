@@ -1,5 +1,5 @@
 // ---------- English parsing (rule-based, no API, no network) ----------
-// Mirror of parseHindi.js for English mode: the SAME 29 symptom keys, so a
+// Mirror of parseHindi.js for English mode: the SAME 30 symptom keys, so a
 // stored symptom re-labels in the active language. English has NO कल
 // ambiguity — "yesterday" and "tomorrow" are distinct words, so there is
 // no kal flow in English mode (kalAmbiguous is always false).
@@ -237,6 +237,15 @@ export function parseMoodEn(text) {
   // "not feeling well" contains "well" — checking a bare positive
   // first misheard a bad day as okay/good. "not bad" stays theek.
   if (hasAnyWordEn(t, ['not fine', 'not feeling good', 'not feeling well', 'not feeling fine', 'not good', 'not well', 'not great', 'not so good', 'not ok', 'not okay', 'not alright', 'not happy', 'not feeling ok'])) return 'kharab'
+  // Roman-Hindi negations in English mode too: "accha nahi lag raha"
+  // and "theek nahi hai" are a bad day, not good/okay.
+  if (/\b(accha|achha|theek)\s+nahi\b/.test(t)) return 'kharab'
+  // General rule: "not" + up to two filler words + a positive word.
+  // A fixed phrase list cannot enumerate every natural phrasing —
+  // "not feeling great", "not so well", "not very good", "not too
+  // good", "not doing well" all fell through to accha before this.
+  // "not bad" never matches: "bad" is not a positive word.
+  if (/\bnot\b(?:\s+(?:so|very|too|really|quite|rather|feeling|doing|that))*\s+(fine|good|well|great|ok|okay|alright|happy|nice|wonderful|excellent|fantastic|better)\b/.test(t)) return 'kharab'
   if (hasAnyWordEn(t, ['not bad', 'not feeling bad', 'not feeling terrible', 'not feeling awful', 'so-so', 'okay', 'ok', 'fine', 'alright', 'average', 'decent'])) return 'theek'
   if (hasAnyWordEn(t, ['bad', 'terrible', 'awful', 'unwell', 'sick', 'poorly', 'worst'])) return 'kharab'
   if (hasAnyWordEn(t, ['good', 'great', 'well', 'nice', 'happy', 'wonderful', 'excellent', 'fantastic', 'feeling good', 'felt good'])) return 'accha'

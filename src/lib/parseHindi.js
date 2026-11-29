@@ -85,7 +85,7 @@ export const SYMPTOMS = [
   { key: 'khujli', label: 'खुजली / दाने', words: ['खुजली', 'दाने', 'खुजली हो', 'khujli', 'itching', 'rash'] },
   { key: 'kaan-aankh', label: 'कान / आँख की तकलीफ', words: ['कान में दर्द', 'आँख में दर्द', 'आंख में दर्द', 'कान में तकलीफ', 'आँख में तकलीफ', 'kaan me dard', 'aankh me dard', 'ear pain', 'eye pain'] },
   { key: 'bp-sugar', label: 'बीपी / शुगर बढ़ना', words: ['बीपी बढ़', 'शुगर बढ़', 'बीपी ज्यादा', 'शुगर ज्यादा', 'बीपी हाई', 'शुगर हाई', 'bp बढ़', 'sugar बढ़', 'bp badh gaya', 'sugar badh gaya', 'bp high', 'sugar high', 'high bp', 'high sugar'] },
-  { key: 'thand', label: 'ठंड लगना', words: ['ठंड लग', 'कंपकंपी', 'thand lag rahi', 'chills'] },
+  { key: 'thand', label: 'ठंड लगना', words: ['ठंड लग', 'कंपकंपी', 'thand lag rahi', 'chills', 'feel cold', 'feeling cold', 'am cold'] },
   { key: 'balgam', label: 'बलगम', words: ['बलगम', 'कफ', 'balgam', 'phlegm'] },
   { key: 'chheenk', label: 'छींक', words: ['छींक', 'छींके', 'chheenk', 'sneezing'] },
   { key: 'behosh', label: 'बेहोशी / भ्रम', words: ['बेहोश', 'होश नहीं', 'भ्रम', 'पहचान नहीं', 'behosh', 'fainting', 'confusion'] },
@@ -96,9 +96,9 @@ export const SYMPTOMS = [
 const SPECIFIC_PAIN = SPECIFIC_PAIN_KEYS
 export const RED_FLAGS = ['seene-dard', 'saans', 'behosh', 'bp-sugar']
 
-const SEVERITY_STRONG = ['बहुत तेज', 'बहुत ज़्यादा', 'बहुत ज्यादा', 'तेज़', 'तेज', 'बहुत तेज़']
-const SEVERITY_MEDIUM = ['मध्यम', 'थोड़ा ज़्यादा', 'थोड़ा ज्यादा', 'बीच का', 'बीच में']
-const SEVERITY_MILD = ['हल्का', 'थोड़ा', 'कम']
+const SEVERITY_STRONG = ['बहुत तेज', 'बहुत ज़्यादा', 'बहुत ज्यादा', 'तेज़', 'तेज', 'बहुत तेज़', 'bahut tez', 'tez', 'bahut zyada', 'bahut zyaada']
+const SEVERITY_MEDIUM = ['मध्यम', 'थोड़ा ज़्यादा', 'थोड़ा ज्यादा', 'बीच का', 'बीच में', 'madhyam', 'thoda zyada', 'beech ka', 'beech mein', 'beech me']
+const SEVERITY_MILD = ['हल्का', 'थोड़ा', 'कम', 'halka', 'thoda', 'kam']
 
 function parseSeverity(text) {
   // Whole-word only. Bare "बहुत" alone is NOT तेज़; bare "कम" inside
@@ -125,8 +125,16 @@ function parseSince(text) {
   // numeral, so they need explicit branches, not the numeral regex.
   if (hasWord(t, 'परसों') || hasWord(t, 'parson')) return { since: 'परसों से', kalAmbiguous: false }
   if (hasWord(t, 'हफ्ते भर') || hasWord(t, 'hafte bhar')) return { since: '1 हफ्ते से', kalAmbiguous: false }
+  // Roman-Hindi "since": translate Roman numerals and unit words to
+  // Devanagari so the same regex covers "teen din se", "ek hafte se"
+  // and "2 mahine se". Only the numeral-regex input is translated —
+  // translating the whole utterance would break the "hafte bhar"
+  // branch above ("hafte bhar" would become "हफ्ते bhar", matching
+  // neither spelling).
+  const ROMAN_SINCE_UNITS = { din: 'दिन', dino: 'दिनों', hafte: 'हफ्ते', hafto: 'हफ्तों', saptah: 'सप्ताह', mahine: 'महीने', mahina: 'महीना' }
+  const tr = romanTimeToDevanagari(t).replace(/\b[a-z]+\b/g, (w) => ROMAN_SINCE_UNITS[w] || w)
   // Numeral anchored on a word boundary: "इकतीस" must not match as "तीस".
-  const m = t.match(new RegExp(`(?:^|[^\\p{L}\\p{M}\\p{N}])(${NUM_PATTERN})\\s*(दिन|दिनों|हफ्ते|हफ़्ते|सप्ताह|महीने|महीना|महिने)(?![\\p{L}\\p{M}\\p{N}])`, 'u'))
+  const m = tr.match(new RegExp(`(?:^|[^\\p{L}\\p{M}\\p{N}])(${NUM_PATTERN})\\s*(दिन|दिनों|हफ्ते|हफ़्ते|सप्ताह|महीने|महीना|महिने)(?![\\p{L}\\p{M}\\p{N}])`, 'u'))
   if (m) {
     const n = numValue(m[1])
     if (n === null) return { since: '', kalAmbiguous: false }
@@ -145,6 +153,13 @@ export function parseSymptom(text) {
   // Suppress generic "दर्द" when a specific pain symptom matched.
   if (found.some((s) => SPECIFIC_PAIN.includes(s.key))) {
     found = found.filter((s) => s.key !== 'dard')
+  }
+  // "I feel cold" / "I am cold" is chills (thand), not a cold (sardi):
+  // mirrors the English guard — bare "cold" must not fire sardi when
+  // the temperature phrasing is present. "cold and cough" still matches
+  // sardi (no feel-cold phrase).
+  if (found.some((s) => s.key === 'sardi') && hasAnyWord(t, ['feel cold', 'feeling cold', 'am cold'])) {
+    found = found.filter((s) => s.key !== 'sardi')
   }
   const severity = parseSeverity(t)
   const { since, kalAmbiguous } = parseSince(t)
@@ -185,8 +200,12 @@ const ROMAN_TIME = {
   ek: 'एक', do: 'दो', teen: 'तीन', chaar: 'चार', char: 'चार',
   paanch: 'पाँच', panch: 'पाँच', chhah: 'छह', chhe: 'छह',
   saat: 'सात', aath: 'आठ', nau: 'नौ', dus: 'दस', das: 'दस',
-  gyarah: 'ग्यारह', barah: 'बारह', tees: 'तीस', bees: 'बीस',
-  pandrah: 'पंद्रह', chalis: 'चालीस', pachaas: 'पचास',
+  gyarah: 'ग्यारह', barah: 'बारह', teerah: 'तेरह', chaudhah: 'चौदह',
+  tees: 'तीस', bees: 'बीस', pandrah: 'पंद्रह', chalis: 'चालीस', pachaas: 'पचास',
+  solah: 'सोलह', satrah: 'सत्रह', atharah: 'अठारह', unnees: 'उन्नीस',
+  ikkees: 'इक्कीस', baees: 'बाईस', teees: 'तेईस', chaubees: 'चौबीस',
+  pachchees: 'पच्चीस', chhabbees: 'छब्बीस', sattaees: 'सत्ताईस',
+  atthaees: 'अट्ठाईस', untees: 'उनतीस', ektees: 'इकतीस',
 }
 
 function romanTimeToDevanagari(t) {
@@ -356,6 +375,10 @@ export function parseMood(text) {
   // "बुरा नहीं" / "खराब नहीं" = not feeling bad → theek, not kharab:
   // bare "बुरा" below would otherwise mishear it as a bad day.
   if (hasAnyWord(t, ['बुरा नहीं', 'खराब नहीं', 'bura nahi', 'kharab nahi'])) return 'theek'
+  // Roman-Hindi negations: "accha nahi lag raha" / "theek nahi hai" —
+  // the bare "accha"/"theek" below would otherwise mishear them as
+  // good/okay. Checked before the positive branches, same as Devanagari.
+  if (/\b(accha|achha|theek)\s+nahi\b/.test(t)) return 'kharab'
   // Negations FIRST: "अच्छा नहीं" contains the whole word "अच्छा", so
   // checking accha first misheard "today was not good" as good.
   if (hasAnyWord(t, ['खराब', 'बुरा', 'अच्छा नहीं', 'ठीक नहीं', 'kharab', 'bura', 'तबीयत खराब'])) return 'kharab'
