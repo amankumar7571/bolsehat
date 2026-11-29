@@ -51,13 +51,15 @@ export function weeklyAckSummary(alerts, now = new Date()) {
 }
 
 /**
- * Weekly voice-confirmed share of scheduled doses — the measurement
+ * Weekly voice-initiated share of scheduled doses — the measurement
  * behind the 80% pilot target, computed in the app (log section).
  * Scheduled = current medicine list × 7 days (an approximation when
- * the list changed during the week — the deck discloses this); voice
- * = log entries in the last 7 days whose source is 'voice', where
- * source records the INITIATION channel (a dose spoken then confirmed
- * by tapping हाँ counts as voice). Returns null when nothing is
+ * the list changed during the week — the deck discloses both
+ * directions: deleting shrinks it, adding inflates it for the days
+ * before the medicine existed); voice = log entries in the last 7
+ * days whose source is 'voice', where source records the INITIATION
+ * channel (a dose spoken then confirmed by tapping हाँ counts as
+ * voice-initiated, not voice-confirmed). Returns null when nothing is
  * scheduled (no medicines), so the UI renders nothing instead of a
  * 0% line.
  */
@@ -108,9 +110,12 @@ export function firstWeekVoiceShare(log, meds) {
   const endKey = todayKey(end)
 
   let voice = 0
+  let days = 0
   for (const [date, day] of Object.entries(log)) {
     if (date < startKey || date > endKey) continue
     if (!day || typeof day !== 'object') continue
+    if (Object.keys(day).length === 0) continue
+    days++
     for (const entry of Object.values(day)) {
       if (entry && typeof entry === 'object' && entry.source === 'voice') voice++
     }
@@ -123,6 +128,10 @@ export function firstWeekVoiceShare(log, meds) {
     pct: scheduled === 0 ? 0 : Math.round((voice / scheduled) * 100),
     start: startKey,
     end: endKey,
+    // Days actually logged in the first-week window: the denominator
+    // still assumes 7, so a partial first week reads low — the UI
+    // shows a caveat while days < 7 (see weekVoiceFirstPartial).
+    days,
   }
 }
 

@@ -48,8 +48,8 @@ function scoreSymptom(text, lang, ctx) {
 
 function scoreRemaining(text, lang, ctx) {
   const remaining = lang === 'en'
-    ? /\b(left|remaining)\b/i.test(text) ? 2 : 0
-    : /बची|बची हुई|कौन सी दवाई|कौनसी दवाई/.test(text) ? 2 : 0
+    ? /\b(left|remaining)\b|\bwhat else\b|\bstill to take\b/i.test(text) ? 2 : 0
+    : /बची|बची हुई|कौन सी दवाई|कौनसी दवाई|क्या बचा|बचा है|बाकी|और क्या बचा/.test(text) ? 2 : 0
   // After the what's-left answer the loop stays live and a dose name
   // logs that dose (handleRemainingSpeech delegates) — so a dose-like
   // alternative scores too, or a misheard dose name never gets a

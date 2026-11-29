@@ -29,7 +29,9 @@ export const RESUME_MAX_ATTEMPTS = 6
  * Pure transition: (state, event) → { state, action }.
  * Events: {type:'start'} (mic tapped / resume timer fired),
  * {type:'heard'} (a transcript arrived), {type:'ttsEnd'},
- * {type:'stop'} (user tapped Stop), {type:'error', kind:'hard'|'soft'}.
+ * {type:'stop'} (user tapped Stop), {type:'error', kind:'hard'|'soft'},
+ * {type:'speak'} (a tap-spoken question that expects a voice answer —
+ * dose-choice confirm, tap what's-left).
  * The 20-second silence timeout in App.jsx calls stopListening(true),
  * which sends {type:'stop'}.
  * Hard errors are mic-denied / service-not-allowed / audio-capture:
@@ -51,6 +53,20 @@ export function loopNext(state, event) {
       // idle, and never while still speaking.
       if (state === LOOP_STATES.SPEAKING || state === LOOP_STATES.WAITING) {
         return { state: LOOP_STATES.WAITING, action: 'restart-listen' }
+      }
+      return { state, action: 'none' }
+    case 'speak':
+      // A tap-spoken question (dose-choice confirm, tap what's-left):
+      // the app is about to speak a question that expects a voice
+      // answer, so the loop must resume when TTS ends — exactly like a
+      // voice-flow reply. From idle (tap path, loop never started) or
+      // listening (tap during a live listen) the question is the
+      // speaking turn. From speaking/waiting the state is already right.
+      // Without this, a tap-spoken confirm strands a voice-only user:
+      // ttsEnd from idle/listening restarts nothing (see the 'ttsEnd'
+      // case above), so the mic goes dead after the question.
+      if (state === LOOP_STATES.IDLE || state === LOOP_STATES.LISTENING) {
+        return { state: LOOP_STATES.SPEAKING, action: 'none' }
       }
       return { state, action: 'none' }
     case 'stop':
