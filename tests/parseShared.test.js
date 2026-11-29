@@ -19,7 +19,8 @@ test('applyPeriodEn: AM/PM suffixes win over period words', () => {
 test('applyPeriodEn: 12 o\'clock edges', () => {
   assert.equal(applyPeriodEn(12, 'in the morning'), 0)
   assert.equal(applyPeriodEn(12, 'in the evening'), 12)
-  assert.equal(applyPeriodEn(12, 'at night'), 12)
+  // "12 at night" is midnight (00), like Hindi "रात 12 बजे" — not noon.
+  assert.equal(applyPeriodEn(12, 'at night'), 0)
   assert.equal(applyPeriodEn(12, 'in the afternoon'), 12)
 })
 

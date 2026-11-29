@@ -116,7 +116,10 @@ test('fix12: fuzzyScore rescues a stuttered syllable, ignores noise', () => {
 })
 
 test('fix12: pickBestAlternative uses fuzzy only when nothing parses exactly', () => {
-  assert.equal(pickBestAlternative(['xyzqqq', 'bbukhar hai'], 'symptom', 'hi', {}), 'bbukhar hai')
+  // Fix pass 13: the fuzzy pick is now REWRITTEN to the candidate
+  // word ("bbukhar"→"bukhar"), so the downstream exact parsers hear
+  // the intended word.
+  assert.equal(pickBestAlternative(['xyzqqq', 'bbukhar hai'], 'symptom', 'hi', {}), 'bukhar hai')
   assert.equal(pickBestAlternative(['mujhe bukhar hai', 'bbukhar hai'], 'symptom', 'hi', {}), 'mujhe bukhar hai', 'an exact parse must beat a fuzzy near-miss')
   assert.equal(pickBestAlternative(['blah', 'mujhe bukhar hai'], 'symptom', 'hi', {}), 'mujhe bukhar hai', 'plain strings still work')
 })
