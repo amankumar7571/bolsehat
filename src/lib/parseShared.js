@@ -1,5 +1,5 @@
 // ---------- Shared helpers for the Hindi + English parsers ----------
-// The two parsers are mirrors (the same 30 symptom keys); the helpers
+// The two parsers are mirrors (the same 35 symptom keys); the helpers
 // they share live here so a fix lands in both languages at once. The
 // language-specific skeletons (hasWord/hasWordEn word boundaries,
 // parseSeverity/parseSymptom word lists) stay in their own files —
@@ -15,7 +15,7 @@ export function escapeRegExp(s) {
  * "दर्द" / "body pain" — one list for both parsers (was byte-identical
  * in parseHindi.js and parseEnglish.js).
  */
-export const SPECIFIC_PAIN_KEYS = ['sir-dard', 'pet-dard', 'seene-dard', 'gale', 'ghutne-dard', 'kamar-dard', 'kaan-aankh']
+export const SPECIFIC_PAIN_KEYS = ['sir-dard', 'pet-dard', 'seene-dard', 'gale', 'ghutne-dard', 'kamar-dard', 'kaan-aankh', 'daant-dard', 'aithan']
 
 /**
  * Red-flag symptom keys — one list for both parsers (was byte-identical
@@ -30,6 +30,36 @@ export const RED_FLAGS = ['seene-dard', 'saans', 'behosh', 'bp-sugar']
  * reads the time back and asks yes/no before anything is saved.
  */
 export const PERIOD_DEFAULTS = { morning: '08:00', afternoon: '14:00', evening: '20:00', night: '21:00' }
+
+/**
+ * Classic Levenshtein edit distance between two short words (pure,
+ * deterministic). Used for fuzzy alternative scoring: a stuttered or
+ * misheard syllable ("bbukhar", "fevar") is one edit from a real
+ * symptom/medicine word, so it still gets a second chance instead of
+ * only the one cross-language retry. Lengths are UTF-16 code units —
+ * fine for a similarity heuristic on short tokens.
+ */
+export function levenshtein(a, b) {
+  const m = a.length, n = b.length
+  if (m === 0) return n
+  if (n === 0) return m
+  let prev = Array.from({ length: n + 1 }, (_, j) => j)
+  for (let i = 1; i <= m; i++) {
+    const cur = [i]
+    for (let j = 1; j <= n; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
+    }
+    prev = cur
+  }
+  return prev[n]
+}
+
+/** 1 − (edit distance / longer length): 1 = identical, 0 = nothing shared. */
+export function wordSimilarity(a, b) {
+  const max = Math.max(a.length, b.length)
+  if (max === 0) return 1
+  return 1 - levenshtein(a, b) / max
+}
 
 /**
  * Parse with the active language first, fall back to the other one.

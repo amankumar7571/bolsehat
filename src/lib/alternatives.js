@@ -13,10 +13,10 @@
 // ctx carries what the mode needs: meds, pendingConfirm (a yes/no
 // is expected), pendingSymptom, awaitingAnswer, pendingCheckin.
 
-import { parseSymptom, parseYesNo, parseTimeFromSpeech, extractMedName, findMedBySpeech, isStopCommand } from './parseHindi.js'
-import { parseSymptomEn, parseYesNoEn, parseTimeEn, extractMedNameEn } from './parseEnglish.js'
+import { parseSymptom, parseYesNo, parseTimeFromSpeech, extractMedName, findMedBySpeech, isStopCommand, SYMPTOMS, normalizeText, normalizeMedName } from './parseHindi.js'
+import { parseSymptomEn, parseYesNoEn, parseTimeEn, extractMedNameEn, SYMPTOMS_EN, normalizeEn } from './parseEnglish.js'
 import { resolveCheckin } from './checkin.js'
-import { parseWithFallback } from './parseShared.js'
+import { parseWithFallback, wordSimilarity } from './parseShared.js'
 
 function parseYesNoFor(text, lang) {
   // One shared primary-then-fallback chain (parseShared.js) instead of
@@ -85,24 +85,104 @@ const SCORERS = {
 
 /**
  * Pick the best transcript from the recognition alternatives for the
- * current mode. Returns '' when there is nothing to try.
+ * current mode. Alternatives may be plain strings (tests, old callers)
+ * or { transcript, confidence } objects (Chrome's
+ * SpeechRecognitionAlternative — App.jsx passes them through).
+ * Returns '' when there is nothing to try.
  */
 export function pickBestAlternative(alternatives, mode, lang, ctx = {}) {
-  const list = (alternatives || []).map((a) => String(a || '').trim()).filter(Boolean)
-  if (list.length === 0) return ''
+  const items = (alternatives || []).map((a) => {
+    if (typeof a === 'string') return { text: a.trim(), conf: null }
+    if (a && typeof a.transcript === 'string') {
+      const conf = typeof a.confidence === 'number' && Number.isFinite(a.confidence) ? a.confidence : null
+      return { text: a.transcript.trim(), conf }
+    }
+    return { text: String(a || '').trim(), conf: null }
+  }).filter((x) => x.text)
+  if (items.length === 0) return ''
   // A stop command on ANY alternative wins before scoring: the picked
   // best used to swallow it ("rukiye" ranked below "bukhar hai", so
   // the stop was lost and the symptom flow ran instead).
-  const stop = list.find((a) => isStopCommand(a))
-  if (stop) return stop
-  if (list.length === 1) return list[0]
+  const stop = items.find((x) => isStopCommand(x.text))
+  if (stop) return stop.text
+  if (items.length === 1) return items[0].text
   const score = SCORERS[mode] || null
-  if (!score) return list[0]
-  let best = list[0]
-  let bestScore = score(best, lang, ctx)
-  for (let i = 1; i < list.length; i++) {
-    const s = score(list[i], lang, ctx)
-    if (s > bestScore) { best = list[i]; bestScore = s }
+  if (!score) return items[0].text
+  // Exact scoring first; on a tie the higher-confidence hypothesis
+  // wins (Chrome reports confidence per alternative — previously
+  // ignored, so a confident second hypothesis lost to a shaky first).
+  let best = items[0]
+  let bestScore = score(best.text, lang, ctx)
+  for (let i = 1; i < items.length; i++) {
+    const s = score(items[i].text, lang, ctx)
+    if (s > bestScore || (s === bestScore && items[i].conf !== null && (best.conf === null || items[i].conf > best.conf))) {
+      best = items[i]; bestScore = s
+    }
   }
-  return best
+  if (bestScore > 0) return best.text
+  // Nothing parsed exactly: fuzzy second chance — a stuttered or
+  // misheard syllable one edit from a real symptom/medicine word
+  // ("bbukhar", "fevar") still gets heard. Only runs when every
+  // exact score is 0, so a fuzzy near-miss can never outrank a
+  // genuine parse; confidence breaks fuzzy ties the same way.
+  let fuzzyBest = null
+  let fuzzyBestScore = 0
+  for (const item of items) {
+    const f = fuzzyScore(item.text, lang, ctx, mode)
+    if (f > fuzzyBestScore || (f === fuzzyBestScore && f > 0 && item.conf !== null && fuzzyBest && (fuzzyBest.conf === null || item.conf > fuzzyBest.conf))) {
+      fuzzyBest = item; fuzzyBestScore = f
+    }
+  }
+  return fuzzyBest ? fuzzyBest.text : items[0].text
+}
+
+// --- Fuzzy matching (fix pass 12): confidence-aware second chance ---
+// Short tokens (< 4 chars) are skipped — "le", "hai", "bp" would match
+// everything. Threshold 0.75: "bbukhar"~"bukhar" is 0.86, "fevar"~
+// "fever" is 0.80, "diareah"~"diarrhea" is 0.75; unrelated words sit
+// well below (checked by the tests, not by gut feel).
+const FUZZY_MIN_LEN = 4
+const FUZZY_THRESHOLD = 0.75
+
+function tokensOf(text, lang) {
+  const norm = lang === 'en' ? normalizeEn(text) : normalizeText(text)
+  return norm.split(/[^\p{L}\p{M}\p{N}]+/u).filter((w) => w.length >= FUZZY_MIN_LEN)
+}
+
+function medTokens(meds) {
+  const out = []
+  for (const m of meds || []) {
+    for (const w of normalizeMedName(m.name || '').split(/\s+/)) {
+      if (w.length >= FUZZY_MIN_LEN) out.push(w)
+    }
+  }
+  return out
+}
+
+function candidateWords(mode, lang, ctx) {
+  if (mode === 'symptom' || mode === 'remaining') {
+    const list = lang === 'en' ? SYMPTOMS_EN : SYMPTOMS
+    const words = []
+    for (const s of list) {
+      for (const w of s.words) words.push(...w.toLowerCase().split(/\s+/))
+    }
+    if (mode === 'remaining') words.push(...medTokens(ctx.meds))
+    return words.filter((w) => w.length >= FUZZY_MIN_LEN)
+  }
+  if (mode === 'dose') return medTokens(ctx.meds)
+  return []
+}
+
+/** Best word-similarity between any transcript token and any candidate word, or 0. */
+export function fuzzyScore(text, lang, ctx = {}, mode = 'symptom') {
+  const cands = candidateWords(mode, lang, ctx)
+  if (cands.length === 0) return 0
+  let best = 0
+  for (const tok of tokensOf(text, lang)) {
+    for (const c of cands) {
+      const sim = wordSimilarity(tok, c)
+      if (sim > best) best = sim
+    }
+  }
+  return best >= FUZZY_THRESHOLD ? best : 0
 }

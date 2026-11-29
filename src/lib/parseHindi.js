@@ -52,7 +52,7 @@ export function hasAnyWord(text, words) {
   return words.some((w) => hasWord(text, w))
 }
 
-// ---------- Symptoms: 30 entries ----------
+// ---------- Symptoms: 35 entries ----------
 // Bare-word rule (judge item 20): a bare body-part / appetite word is NOT
 // a trigger — the pain, burning or negation phrase is required, or the
 // meaning inverts ("मुझे भूख लगी है" is hunger, not loss of appetite).
@@ -63,7 +63,7 @@ export const SYMPTOMS = [
   { key: 'bukhaar', label: 'बुखार', words: ['बुखार', 'बुख़ार', 'bukhaar', 'bukhar', 'fever', 'ताप', 'बुखार है'] },
   { key: 'khaansi', label: 'खाँसी', words: ['खाँसी', 'खांसी', 'खासी', 'khaansi', 'khansi', 'khaasi', 'khasi', 'cough', 'खाँस'] },
   { key: 'sardi', label: 'सर्दी / जुकाम', words: ['सर्दी', 'जुकाम', 'sardi', 'jukam', 'jukaam', 'cold', 'जुकाम है'] },
-  { key: 'sir-dard', label: 'सिर दर्द', words: ['सिर दर्द', 'सर दर्द', 'सिर में दर्द', 'माथा', 'sir dard', 'sir me dard', 'sir mein dard', 'sar dard', 'sar me dard', 'headache', 'सरदर्द', 'सिरदर्द', 'sirdard'] },
+  { key: 'sir-dard', label: 'सिर दर्द', words: ['सिर दर्द', 'सर दर्द', 'सिर में दर्द', 'माथा', 'कपार दर्द', 'sir dard', 'sir me dard', 'sir mein dard', 'sar dard', 'sar me dard', 'kapar dard', 'headache', 'सरदर्द', 'सिरदर्द', 'sirdard'] },
   { key: 'pet-dard', label: 'पेट दर्द', words: ['पेट दर्द', 'पेट में दर्द', 'pet dard', 'pet me dard', 'pet mein dard', 'stomach pain', 'stomach ache', 'पेटदर्द', 'petdard'] },
   { key: 'seene-dard', label: 'सीने में दर्द', words: ['सीने में दर्द', 'छाती में दर्द', 'seene me dard', 'seene mein dard', 'chhati me dard', 'chest pain', 'सीनेदर्द', 'seenedard'] },
   { key: 'saans', label: 'साँस लेने में तकलीफ', words: ['साँस लेने', 'सांस लेने', 'साँस', 'सांस', 'घुटन', 'सांस फूल', 'saans', 'sans', 'breathlessness', 'difficulty breathing', 'shortness of breath'] },
@@ -90,6 +90,11 @@ export const SYMPTOMS = [
   { key: 'chheenk', label: 'छींक', words: ['छींक', 'छींके', 'chheenk', 'sneezing'] },
   { key: 'behosh', label: 'बेहोशी / भ्रम', words: ['बेहोश', 'होश नहीं', 'भ्रम', 'पहचान नहीं', 'behosh', 'fainting', 'confusion'] },
   { key: 'gas', label: 'गैस / एसिडिटी', words: ['गैस', 'एसिडिटी', 'सीने में जलन', 'पेट में जलन', 'खट्टी डकार', 'gas', 'acidity', 'heartburn'] },
+  { key: 'drishti', label: 'दृष्टि धुंधली', words: ['धुंधला दिख', 'दिखाई कम', 'आँख धुंधली', 'आंख धुंधली', 'dhundhla dikh', 'dhundhla dikhai', 'blurred vision', 'blurry vision', 'vision blurred', 'dikhai kam', 'cannot see clearly'] },
+  { key: 'peshab-baar', label: 'बार-बार पेशाब', words: ['बार-बार पेशाब', 'बार बार पेशाब', 'पेशाब बार बार', 'baar baar peshab', 'frequent urination', 'urinating frequently', 'pee again and again'] },
+  { key: 'paseena', label: 'पसीना ज़्यादा', words: ['पसीना', 'बहुत पसीना', 'पसीना आ', 'paseena', 'sweating', 'sweating a lot', 'excessive sweating'] },
+  { key: 'daant-dard', label: 'दाँत दर्द', words: ['दाँत दर्द', 'दांत दर्द', 'दाँत में दर्द', 'daant dard', 'daant me dard', 'toothache', 'tooth pain'] },
+  { key: 'aithan', label: 'ऐंठन / मरोड़', words: ['ऐंठन', 'मरोड़', 'पेट में ऐंठन', 'aithan', 'marod', 'cramps', 'stomach cramps', 'muscle cramps'] },
 ]
 
 // Specific pain symptoms whose presence suppresses the generic "दर्द".
@@ -306,6 +311,19 @@ export function parseTimeFromSpeech(text) {
     h = applyPeriod(h, t)
     return `${String(h).padStart(2, '0')}:00`
   }
+  // Bare hour + period, no बजे: "रात आठ" = 20:00, "सुबह नौ" = 09:00,
+  // "दोपहर तीन" = 15:00. The period shifts the hour (applyPeriod);
+  // without this branch "रात आठ" fell through to the bare-period
+  // default and gave 21:00 (the night default), not 20:00 — the same
+  // class of bug as the old "dopahar 3 baje" → 03:00. Either order
+  // works ("रात आठ" and "आठ रात"); the number token is group 2 or 3.
+  const bare = t.match(new RegExp(`(?:^|[^\\p{L}\\p{M}\\p{N}])(?:(सुबह|दोपहर|शाम|रात)\\s+(${NUM_PATTERN})|(${NUM_PATTERN})\\s*(सुबह|दोपहर|शाम|रात))(?![\\p{L}\\p{M}\\p{N}])`, 'u'))
+  if (bare) {
+    let h = numValue(bare[2] || bare[3])
+    if (h === null || h > 23) return null
+    h = applyPeriod(h, t)
+    return `${String(h).padStart(2, '0')}:00`
+  }
   // English "8 morning" / "8 evening" in Hindi mode — users mix
   // languages. A number next to an English period word wins over the
   // bare-period default below, so "8 night" is 20:00, not 21:00.
@@ -386,12 +404,12 @@ export function normalizeMedName(name) {
  * before any flow handler treats the transcript as a dose or symptom.
  */
 export function isStopCommand(text) {
-  if (hasWord(text, 'रुकिए') || hasWord(text, 'रुको') || hasWord(text, 'रुक') || hasWord(text, 'बस करो') || hasWord(text, 'बस')) return true
+  if (hasWord(text, 'रुकिए') || hasWord(text, 'रुको') || hasWord(text, 'रुक') || hasWord(text, 'बस करो') || hasWord(text, 'बस') || hasWord(text, 'बंद करो') || hasWord(text, 'रुक जाओ')) return true
   // Roman-Hindi spellings (recognition returns Hinglish): "rukiye"
   // was not a stop command at all, so a Roman "रुकिए" ran the flow
   // instead of stopping it. Whole-word only — "ruk" must not match
   // inside "rukiye" (hasWord enforces the boundary).
-  if (hasWord(text, 'rukiye') || hasWord(text, 'ruko') || hasWord(text, 'ruk') || hasWord(text, 'bas karo') || hasWord(text, 'bas')) return true
+  if (hasWord(text, 'rukiye') || hasWord(text, 'ruko') || hasWord(text, 'ruk') || hasWord(text, 'bas karo') || hasWord(text, 'bas') || hasWord(text, 'band karo') || hasWord(text, 'ruk jao')) return true
   return /\bstop\b/i.test(normalizeText(text))
 }
 

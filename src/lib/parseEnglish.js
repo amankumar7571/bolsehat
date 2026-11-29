@@ -23,7 +23,7 @@ export function hasAnyWordEn(text, words) {
   return words.some((w) => hasWordEn(text, w))
 }
 
-// ---------- Symptoms: same 30 keys as SYMPTOMS in parseHindi.js ----------
+// ---------- Symptoms: same 35 keys as SYMPTOMS in parseHindi.js ----------
 export const SYMPTOMS_EN = [
   { key: 'bukhaar', label: 'Fever', words: ['fever', 'temperature', 'high temperature'] },
   { key: 'khaansi', label: 'Cough', words: ['cough', 'coughing'] },
@@ -55,6 +55,11 @@ export const SYMPTOMS_EN = [
   { key: 'chheenk', label: 'Sneezing', words: ['sneezing', 'sneeze', 'sneezes'] },
   { key: 'behosh', label: 'Fainting / confusion', words: ['fainting', 'fainted', 'faint', 'confusion', 'confused', 'blackout', 'unconscious'] },
   { key: 'gas', label: 'Gas / acidity', words: ['gas', 'acidity', 'heartburn', 'acid reflux'] },
+  { key: 'drishti', label: 'Blurred vision', words: ['blurred vision', 'blurry vision', 'vision blurred', 'cannot see clearly', 'vision is blurry', 'eyesight blurry'] },
+  { key: 'peshab-baar', label: 'Frequent urination', words: ['frequent urination', 'urinating frequently', 'pee often', 'need to pee often', 'passing urine often', 'urinate often'] },
+  { key: 'paseena', label: 'Excessive sweating', words: ['sweating', 'sweating a lot', 'excessive sweating', 'sweat a lot', 'sweating too much'] },
+  { key: 'daant-dard', label: 'Toothache', words: ['toothache', 'tooth pain', 'tooth hurts', 'teeth hurt', 'pain in my tooth'] },
+  { key: 'aithan', label: 'Cramps', words: ['cramps', 'cramping', 'stomach cramps', 'muscle cramps', 'leg cramps'] },
 ]
 
 // Specific pain symptoms whose presence suppresses the generic "body pain".

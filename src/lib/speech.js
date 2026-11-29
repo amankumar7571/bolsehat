@@ -200,7 +200,15 @@ export function speak(text, lang = 'hi', onEnd) {
       timerId = setTimeout(() => {
         if (epoch !== speakEpoch) return
         if (typeof window !== 'undefined' && window.speechSynthesis && window.speechSynthesis.speaking) {
-          if (rearms >= MAX_FALLBACK_REARMS) { done(); return }
+          if (rearms >= MAX_FALLBACK_REARMS) {
+            // Cancel FIRST, then done(): firing done() while the engine
+            // is still speaking lets the loop resume and transcribe its
+            // own reply as user speech. cancel() stops the utterance —
+            // its onend is ignored by the epoch/fired guards in done().
+            try { window.speechSynthesis.cancel() } catch { /* ignore */ }
+            done()
+            return
+          }
           rearms += 1
           scheduleFallback(5000)
           return
