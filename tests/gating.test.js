@@ -55,7 +55,7 @@ test('App never writes the interim into the confirmed symptom state', () => {
     'no clarifying step may call setSymptom()',
   )
   assert.ok(
-    appSource.includes('const merged = { ...pendingSymptom, date: key }'),
+    appSource.includes('const merged = { ...pendingSymptom, date: todayKey(new Date()) }'),
     'only confirmSymptom() promotes the draft to the confirmed record',
   )
 })

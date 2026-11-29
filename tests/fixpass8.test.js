@@ -132,7 +132,10 @@ test('handlers: not-understood returns false so the retry can run', () => {
   }
   // The yes/no re-ask branches stay handled (they re-ask in different
   // words and yes/no already falls back cross-language).
-  assert.ok(appSource.includes("say(L('doseSayYesNo'))"), 'the dose yes/no re-ask must stay')
+  // Fix pass 11b collapsed the two dose branches into one: the re-ask
+  // is now a ternary — voice mode still hears doseSayYesNo, tap mode
+  // hears its own tapSayYesNo line.
+  assert.ok(appSource.includes("say(L(pendingDoseWasTap ? 'tapSayYesNo' : 'doseSayYesNo'))"), 'the dose yes/no re-ask must stay')
   assert.ok(appSource.includes("say(L('addMedConfirmAsk'))"), 'the add-med confirm re-ask must stay')
 })
 
