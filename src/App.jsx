@@ -432,6 +432,28 @@ export default function App() {
     resumeTimerRef.current = setTimeout(tryResume, 600)
   }
 
+  // A tap-spoken question expects a voice answer (dose-choice confirm,
+  // tap what's-left): mark the loop live in this mode and move the state
+  // machine to SPEAKING, so the TTS-end resume — the same path as a
+  // voice-flow reply — restarts listening instead of going dead. A tap
+  // is a successful interaction, so the failure counter resets, like
+  // the fallback Yes/No buttons. A live listen session (if any) is
+  // aborted first: its 20 s timer would otherwise kill the loop we are
+  // about to restart, and the live mic would hear the app's own spoken
+  // question ("…ले ली?") as the user's answer.
+  function speakThenListen(mode) {
+    setVoiceFails(0)
+    clearResumeTimer()
+    if (listenTimerRef.current) { clearTimeout(listenTimerRef.current); listenTimerRef.current = null }
+    if (recogRef.current) { try { recogRef.current.abort() } catch { /* ignore */ } }
+    recogRef.current = null
+    sessionIdRef.current += 1 // invalidate the aborted session's handlers
+    setListening(null)
+    listeningRef.current = false
+    loopModeRef.current = mode
+    loopEvent({ type: 'speak' })
+  }
+
   function say(text, langOverride) {
     // No override: speak in the CURRENT language, not the tap-time
     // render's (F1) — say() is often invoked from a stale resume-chain
@@ -912,6 +934,11 @@ export default function App() {
       return
     }
     const names = capSpoken(remaining.map((m) => `${spokenName(m)} — ${fmtTime(m.time)}`))
+    // The tap path joins the loop too (F4): after the spoken list the
+    // mic stays live for a follow-up ("हाँ, बीपी की गोली ले ली"), the
+    // same as the mic path. The no-meds / all-done answers above stay
+    // one-shot — they are terminal, nothing follows them.
+    speakThenListen('remaining')
     say(L('remainingList', { names }))
   }
 
@@ -921,8 +948,8 @@ export default function App() {
   // else falls through to the dose handler (which registers the failure).
   function handleRemainingSpeech(text) {
     const asksAgain = lang === 'en'
-      ? /\b(left|remaining)\b/i.test(text)
-      : /बची|बची हुई|कौन सी दवाई|कौनसी दवाई/.test(text)
+      ? /\b(left|remaining)\b|\bwhat else\b|\bstill to take\b/i.test(text)
+      : /बची|बची हुई|कौन सी दवाई|कौनसी दवाई|क्या बचा|बचा है|बाकी|और क्या बचा/.test(text)
     if (asksAgain) {
       handleRemaining()
       return
@@ -1153,10 +1180,11 @@ export default function App() {
     }
     // A bare "हाँ" / "yes" is an answer, never a medicine name: without
     // this guard a first-turn "हाँ" in add-medicine mode created a
-    // medicine literally called "हाँ" (F1). Only the whole extracted
-    // name being a yes/no word triggers it — "हाँ, बीपी की गोली" still
+    // medicine literally called "हाँ" (F1). The same holds for a lone
+    // respectful "जी" or "ok"/"okay". Only the whole extracted name
+    // being a yes/no word triggers it — "हाँ, बीपी की गोली" still
     // extracts a real name and proceeds.
-    const bareYesNo = ['हाँ', 'हां', 'हा', 'हाँ जी', 'जी हाँ', 'haan', 'han', 'ha', 'ji haan', 'yes', 'no', 'नहीं', 'नही', 'nahi', 'naahi', 'nahin']
+    const bareYesNo = ['हाँ', 'हां', 'हा', 'हाँ जी', 'जी हाँ', 'जी', 'haan', 'han', 'ha', 'ji haan', 'ji', 'yes', 'ok', 'okay', 'no', 'नहीं', 'नही', 'nahi', 'naahi', 'nahin']
     if (bareYesNo.includes(name.trim().toLowerCase())) {
       registerVoiceFail()
       say(L('addMedNotUnderstood'))
@@ -1190,6 +1218,14 @@ export default function App() {
     }
     if (meds.some((m) => normalizeMedName(m.name) === normalizeMedName(trimmed))) {
       say(L('addMedExists', { name: trimmed }))
+      return
+    }
+    // One unbounded input: cap the list at 50 medicines. Past that the
+    // reminder tick, the spoken lists and the on-screen scroll all grow
+    // without bound; 50 is far above any real daily schedule, and the
+    // cap is spoken (and shown) so the user knows to remove one first.
+    if (meds.length >= 50) {
+      say(L('addMedCap', { max: 50 }))
       return
     }
     const med = { id: newMedId(), name: trimmed, time, note: '' }
@@ -1358,6 +1394,11 @@ export default function App() {
   // Pick a remaining dose from the big buttons (bare "took my medicine" choice):
   // still asks for confirmation — nothing is ever logged unconfirmed.
   function chooseDose(med) {
+    // The spoken confirm expects a voice answer: join the loop so the
+    // mic restarts after the question (N2). Without this, a dose-choice
+    // tap after the 20 s timeout strands a voice-only user — the loop
+    // is idle, so the TTS-end resume does nothing and the mic stays dead.
+    speakThenListen('dose')
     if (takenIds.has(med.id)) {
       setAwaitingDoseChoice(false)
       say(L('doseAlreadyTaken', { name: spokenName(med) }))
@@ -1928,7 +1969,7 @@ export default function App() {
             <p className="log-line">{L('logTaken', { taken: takenIds.size, total: meds.length })}</p>
         <p className="log-line">{L('logRemaining', { remaining: remaining.length })}</p>
         {weekVoice && (<p className="log-line">{L('weekVoiceShare', { voice: weekVoice.voice, scheduled: weekVoice.scheduled, pct: weekVoice.pct })}</p>)}
-        {weekVoiceFirst && (<p className="log-line">{L('weekVoiceFirst', { voice: weekVoiceFirst.voice, scheduled: weekVoiceFirst.scheduled, pct: weekVoiceFirst.pct, start: fmtDate(new Date(`${weekVoiceFirst.start}T00:00:00`)), end: fmtDate(new Date(`${weekVoiceFirst.end}T00:00:00`)) })}</p>)}
+        {weekVoiceFirst && (<p className="log-line">{L('weekVoiceFirst', { voice: weekVoiceFirst.voice, scheduled: weekVoiceFirst.scheduled, pct: weekVoiceFirst.pct, start: fmtDate(new Date(`${weekVoiceFirst.start}T00:00:00`)), end: fmtDate(new Date(`${weekVoiceFirst.end}T00:00:00`)) })}{weekVoiceFirst.days < 7 ? ` ${L('weekVoiceFirstPartial', { days: weekVoiceFirst.days })}` : ''}</p>)}
         {meds.map((m) => {
           const taken = takenIds.has(m.id)
           return (
