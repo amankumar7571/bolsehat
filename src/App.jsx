@@ -67,7 +67,7 @@ import { notifSupported, requestNotificationPermission, fireNotification } from 
 import { weeklyAckSummary, weeklyVoiceShare, firstWeekVoiceShare, capAlerts } from './lib/alerts.js'
 import { pendingQuestionText } from './lib/pendingQuestion.js'
 import { resolveCheckin } from './lib/checkin.js'
-import { pickBestAlternative } from './lib/alternatives.js'
+import { pickBestAlternative, fuzzyMatchMedName } from './lib/alternatives.js'
 import { parseWithFallback } from './lib/parseShared.js'
 import { answerGeneralQuestion } from './lib/questions.js'
 import { decideRetryKind, GRACE_MS } from './lib/retry.js'
@@ -103,6 +103,12 @@ export default function App() {
   const [checkins, setCheckins] = useState(() => pruneCheckins(loadSalvaged(KEYS.checkins, {}, normalizeCheckins)))
   const [alerts, setAlerts] = useState(() => pruneAlerts(stampAlerts(loadSalvaged(KEYS.alerts, [], sanitizeAlerts))))
   const [onboarded, setOnboarded] = useState(() => normalizeConsent(loadJSON(KEYS.onboarded, false, (v) => typeof v === 'boolean' || isValidConsent(v))))
+  // Durable share-consent record (fix pass 13): the same { v, at }
+  // shape as the onboarding consent. The per-session confirm still
+  // asks on the first share of each session; this record is the
+  // durable proof the elder agreed, so the agreement survives a
+  // reload instead of living only in shareConfirmedRef.
+  const [shareConsent, setShareConsent] = useState(() => normalizeConsent(loadJSON(KEYS.shareConsent, null, (v) => v === null || typeof v === 'boolean' || isValidConsent(v))))
   const [reminded, setReminded] = useState(() => loadJSON(KEYS.reminded, { date: '', ids: [] }, isValidReminded))
   const [now, setNow] = useState(() => new Date())
   const [listening, setListening] = useState(null) // 'dose' | 'symptom' | 'addmed' | 'remaining' | 'checkin' | null
@@ -281,8 +287,25 @@ export default function App() {
     return undefined
   }
 
+  // Fuzzy twin of findMed: a stuttered name ("vitmin") that matches no
+  // medicine exactly is corrected to the closest existing one, so the
+  // add-medicine flow doesn't save a misspelled duplicate. Resolves
+  // the STORED medicine by id, so the addMed dedupe (which compares
+  // stored names) still fires. The confirm step reads the corrected
+  // name back, so a wrong rescue is caught by "no".
+  function findMedFuzzy(name) {
+    const asActive = meds.map((m) => ({ ...m, name: dispName(m) }))
+    let hit = fuzzyMatchMedName(name, asActive)
+    if (hit) return meds.find((m) => m.id === hit.id) || hit
+    const other = lang === 'en' ? 'hi' : 'en'
+    const asOther = meds.map((m) => ({ ...m, name: medDisplayName(m, other) }))
+    hit = fuzzyMatchMedName(name, asOther)
+    if (hit) return meds.find((m) => m.id === hit.id) || hit
+    return null
+  }
+
   // Save one key, but only when its serialized value actually changed
-  // since the last save (kills the 9-writes-per-dose amplification).
+  // since the last save (kills the 10-writes-per-dose amplification).
   // Direct pre-saves in writeDose/addMed/recordCheckin go through here
   // too, so the persist effect below then skips the already-saved key.
   function saveKey(key, value) {
@@ -311,6 +334,7 @@ export default function App() {
       [KEYS.checkins]: checkins,
       [KEYS.alerts]: alerts,
       [KEYS.onboarded]: onboarded,
+      [KEYS.shareConsent]: shareConsent,
       [KEYS.reminded]: reminded,
       [KEYS.notif]: notifOn,
       [KEYS.lang]: lang,
@@ -327,6 +351,7 @@ export default function App() {
       saveKey(KEYS.checkins, checkins),
       saveKey(KEYS.alerts, alerts),
       saveKey(KEYS.onboarded, onboarded),
+      saveKey(KEYS.shareConsent, shareConsent),
       saveKey(KEYS.reminded, reminded),
       saveKey(KEYS.notif, notifOn),
       saveKey(KEYS.lang, lang)
@@ -335,7 +360,7 @@ export default function App() {
     // setSaveFailed(!ok) is a no-op re-render when the value is unchanged.
     // oxlint-disable-next-line react/set-state-in-effect
     setSaveFailed(!ok)
-  }, [meds, log, symptom, checkins, alerts, onboarded, reminded, notifOn, lang])
+  }, [meds, log, symptom, checkins, alerts, onboarded, shareConsent, reminded, notifOn, lang])
 
   // Keep <html lang> in sync so screen readers use the right language.
   useEffect(() => {
@@ -1600,16 +1625,23 @@ export default function App() {
     if (bareYesNo.includes(name.trim().toLowerCase())) {
       return false
     }
+    // A stuttered name ("vitmin") would otherwise be saved as a
+    // misspelled duplicate — the exact dedupe in addMed can't catch
+    // it. Correct it to the closest existing medicine; the confirm
+    // step reads the corrected name back, so a wrong rescue is
+    // caught by "no".
+    const fuzzyHit = findMed(name) ? null : findMedFuzzy(name)
+    const finalName = fuzzyHit ? fuzzyHit.name : name
     if (!time) {
       // Never silently default to 08:00 — ask for the time.
       addMedTimeFailsRef.current = 0
-      setPendingMed({ name, time: null })
-      say(L('addMedAskTime2', { name }))
+      setPendingMed({ name: finalName, time: null })
+      say(L('addMedAskTime2', { name: finalName }))
       return true
     }
     addMedTimeFailsRef.current = 0
-    setPendingMed({ name, time })
-    say(L('addMedConfirm', { name, time: fmtTime(time) }))
+    setPendingMed({ name: finalName, time })
+    say(L('addMedConfirm', { name: finalName, time: fmtTime(time) }))
     return true
   }
 
@@ -2094,7 +2126,7 @@ export default function App() {
           <p>{L('shareConfirmAsk')}</p>
           <p className="hint">{L('shareConsentNote')}</p>
           <div className="share-row">
-            <button className="big-btn yes" onClick={() => { const action = shareConfirm; shareConfirmedRef.current = true; setShareConfirm(null); action() }}>{L('fallbackYes')}</button>
+            <button className="big-btn yes" onClick={() => { const action = shareConfirm; shareConfirmedRef.current = true; setShareConsent({ v: CONSENT_VERSION, at: new Date().toISOString() }); setShareConfirm(null); action() }}>{L('fallbackYes')}</button>
             <button className="big-btn no" onClick={() => { setShareConfirm(null); say(L('tapConfirmNo')) }}>{L('fallbackNo')}</button>
           </div>
         </div>

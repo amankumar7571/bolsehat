@@ -269,7 +269,7 @@ button:focus-visible, input:focus-visible, a:focus-visible {
 }
 
 .med-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.med-actions .small-btn { font-size: 1.15rem; padding: 10px 14px; }
+.med-actions .small-btn { font-size: 1.15rem; padding: 10px 14px; min-height: 48px; }
 
 .pending-summary { background: #fff8e1; border-color: #e6a800; }
 
