@@ -83,6 +83,21 @@ export function loopNext(state, event) {
 }
 
 /**
+ * Fail accounting for one voice turn (fix pass 8b). The counter resets
+ * only on a turn the flow actually handled — never on a bare result:
+ * background noise producing garbage results used to reset the counter
+ * on every turn, so it never reached 2 and the loop never ended.
+ * A handled turn that itself registered a failure (a yes/no re-ask)
+ * keeps that failure; a clean handled turn resets to 0. An unhandled
+ * turn leaves the count untouched — the caller adds the turn's single
+ * failure when the sorry is spoken.
+ */
+export function turnFailsAfter({ handled, failsBefore, failsAfter }) {
+  if (!handled) return failsBefore
+  return failsAfter > failsBefore ? failsAfter : 0
+}
+
+/**
  * Logic for the tryResume loop in App.jsx.
  * Encodes whether to start the microphone, wait/retry, or stop.
  * Returns:
