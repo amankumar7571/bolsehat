@@ -4,7 +4,7 @@
 // ambiguity — "yesterday" and "tomorrow" are distinct words, so there is
 // no kal flow in English mode (kalAmbiguous is always false).
 
-import { escapeRegExp, applyPeriodEn, SPECIFIC_PAIN_KEYS } from './parseShared.js'
+import { escapeRegExp, applyPeriodEn, PERIOD_DEFAULTS, SPECIFIC_PAIN_KEYS } from './parseShared.js'
 
 /** Lower-case, collapse whitespace. */
 export function normalizeEn(text) {
@@ -134,11 +134,16 @@ export function parseSymptomEn(text) {
 
 // ---------- Time parsing ----------
 /**
- * Parse a spoken English time → "HH:MM" or null (never guess a default).
- * Handles: "8 AM", "9:30", "9:30 PM", "8 o'clock", "8 in the morning",
- * "half past nine" (9:30), "quarter past eight" (8:15),
- * "quarter to nine" (8:45). A bare "9:30" / "9" with no period word is
- * taken as-is (09:30) — never guessed to PM.
+ * Parse a spoken English time → "HH:MM" or null. Handles: "8 AM",
+ * "9:30", "9:30 PM", "8 o'clock", "8 in the morning", "half past
+ * nine" (9:30), "quarter past eight" (8:15), "quarter to nine" (8:45).
+ * A bare "9:30" / "9" with no period word is taken as-is (09:30) —
+ * never guessed to PM. A bare part of the day with no number
+ * ("morning", "only in the morning") maps to its default hour
+ * (PERIOD_DEFAULTS) — the user answered the question, they just did
+ * not give a clock time. That default is never saved silently: the
+ * add-medicine confirm step reads the time back and asks yes/no
+ * before saving (confirm-before-act).
  */
 export function parseTimeEn(text) {
   const t = normalizeEn(text)
@@ -182,6 +187,12 @@ export function parseTimeEn(text) {
     h = applyPeriodEn(h, t)
     return `${String(h).padStart(2, '0')}:00`
   }
+  // A bare part of the day with no number ("morning", "only morning",
+  // "only in the morning", "evening") is still an answer: map it to
+  // its default hour. Numbered forms above keep priority, so "9
+  // morning" is 09:00, not the 08:00 default.
+  const barePeriod = ['morning', 'afternoon', 'evening', 'night'].find((p) => hasWordEn(t, p))
+  if (barePeriod) return PERIOD_DEFAULTS[barePeriod]
   return null
 }
 
