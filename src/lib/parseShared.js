@@ -18,6 +18,14 @@ export function escapeRegExp(s) {
 export const SPECIFIC_PAIN_KEYS = ['sir-dard', 'pet-dard', 'seene-dard', 'gale', 'ghutne-dard', 'kamar-dard', 'kaan-aankh']
 
 /**
+ * Default hour for a bare part of the day (no clock time given):
+ * morning 08:00, afternoon 14:00, evening 20:00, night 21:00. The
+ * default is never saved silently — the add-medicine confirm step
+ * reads the time back and asks yes/no before anything is saved.
+ */
+export const PERIOD_DEFAULTS = { morning: '08:00', afternoon: '14:00', evening: '20:00', night: '21:00' }
+
+/**
  * Parse with the active language first, fall back to the other one.
  * One helper for App.jsx and checkin.js (they had three copies of the
  * same primary-then-fallback chain for yes/no and mood).
