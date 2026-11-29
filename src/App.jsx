@@ -67,7 +67,7 @@ import { pickBestAlternative } from './lib/alternatives.js'
 import { parseWithFallback } from './lib/parseShared.js'
 import { answerGeneralQuestion } from './lib/questions.js'
 import { decideRetryKind, GRACE_MS } from './lib/retry.js'
-import { silentRestartDecision, shouldFallbackOneShot, NO_RESULT_FALLBACK_MS } from './lib/sessionHealth.js'
+import { silentRestartDecision } from './lib/sessionHealth.js'
 
 /**
  * The 20-second listening countdown, isolated in its own component so
@@ -148,13 +148,9 @@ export default function App() {
   const turnRetryRef = useRef(false)
   // Silent-restart budget for one turn (fix pass 9): a session that
   // ends or errors with no result restarts silently instead of speaking
-  // "speak again". One-shot fallback used once per turn; whether this
-  // turn has heard any result yet; the no-result fallback timer. All
-  // reset by every fresh (non-retry) listen, with turnRetryRef.
+  // "speak again". Reset by every fresh (non-retry) listen, with
+  // turnRetryRef.
   const silentRestartsRef = useRef(0)
-  const oneShotFallbackUsedRef = useRef(false)
-  const heardAnythingRef = useRef(false)
-  const fallbackTimerRef = useRef(null)
   const resumeAttemptsRef = useRef(0)
   const copyTimerRef = useRef(null)
   const sessionIdRef = useRef(0)
@@ -410,14 +406,6 @@ export default function App() {
     if (resumeTimerRef.current) { clearTimeout(resumeTimerRef.current); resumeTimerRef.current = null }
   }
 
-  // Clear the no-result fallback timer (fix pass 9): it belongs to one
-  // listen session, like the grace and 20 s timers. Called everywhere
-  // those are cleared, so a dead session never falls back after the
-  // fact and a fresh session never inherits a stale timer.
-  function clearFallbackTimer() {
-    if (fallbackTimerRef.current) { clearTimeout(fallbackTimerRef.current); fallbackTimerRef.current = null }
-  }
-
   // Resume listening ~600ms after TTS ends, guarded: only if the loop is
   // still waiting, nothing is speaking or listening, and voice has not
   // failed twice (then the big tap buttons take over instead).
@@ -502,7 +490,6 @@ export default function App() {
   function speakThenListen(mode) {
     resetVoiceFails()
     clearResumeTimer()
-    clearFallbackTimer()
     if (graceTimerRef.current) { clearTimeout(graceTimerRef.current); graceTimerRef.current = null }
     if (listenTimerRef.current) { clearTimeout(listenTimerRef.current); listenTimerRef.current = null }
     if (recogRef.current) { try { recogRef.current.abort() } catch { /* ignore */ } }
@@ -642,7 +629,6 @@ export default function App() {
 
   function stopListening(silent) {
     clearResumeTimer()
-    clearFallbackTimer()
     if (graceTimerRef.current) { clearTimeout(graceTimerRef.current); graceTimerRef.current = null }
     if (listenTimerRef.current) { clearTimeout(listenTimerRef.current); listenTimerRef.current = null }
     if (recogRef.current) { try { recogRef.current.abort() } catch { /* ignore */ } }
@@ -694,7 +680,6 @@ export default function App() {
       return
     }
     clearResumeTimer()
-    clearFallbackTimer()
     if (graceTimerRef.current) { clearTimeout(graceTimerRef.current); graceTimerRef.current = null }
     if (recogRef.current) { try { recogRef.current.abort() } catch { /* ignore */ } }
     if (listenTimerRef.current) clearTimeout(listenTimerRef.current)
@@ -706,22 +691,16 @@ export default function App() {
     // retry) — the UI language never changes with it.
     const recogLang = opts.retryLang || langRef.current
     recog.lang = recogLang === 'en' ? 'en-IN' : 'hi-IN'
-    // Continuous + interim results with a quiet-grace (fix pass 8):
-    // Chrome finalizes on the first pause, so a slow speaker pausing
-    // mid-sentence used to get a "sorry" for a half sentence. Now the
-    // session stays alive across pauses and the turn is only accepted
-    // after GRACE_MS with no new speech.
-    recog.continuous = true
-    recog.interimResults = true
-    // One-shot fallback (fix pass 9): a continuous session that
-    // produces no result at all within ~8 s falls back to the pass-7
-    // one-shot behaviour for the same turn — it ends the utterance
-    // itself, so no grace is needed.
-    const oneShot = Boolean(opts.oneShot)
-    if (oneShot) {
-      recog.continuous = false
-      recog.interimResults = false
-    }
+    // One-shot recognition (fix pass 10): the pass-7 default, proven
+    // on the user's device. Continuous + interim (fix pass 8) never
+    // delivered there: Chrome ended the session every few seconds,
+    // and each silent restart cleared and re-armed the 8 s fallback
+    // timer (so it never fired) and discarded any interim fragment —
+    // no session lived long enough to produce a final result. One-shot
+    // ends the utterance itself, so no grace is needed; a final result
+    // finalizes the turn immediately.
+    recog.continuous = false
+    recog.interimResults = false
     recog.maxAlternatives = 3
     const sessionId = ++sessionIdRef.current
     resumeAttemptsRef.current = 0
@@ -729,13 +708,10 @@ export default function App() {
     // A fresh (non-retry) listen starts a new turn: the one-retry
     // budget resets. A retry listen keeps the spent budget.
     if (!opts.isRetry) turnRetryRef.current = false
-    // Fix pass 9: the per-turn silent-restart / fallback budgets reset
-    // with it. A silent restart or a one-shot fallback is the same
-    // turn continuing, never a new turn.
+    // Fix pass 9: the per-turn silent-restart budget resets with it.
+    // A silent restart is the same turn continuing, never a new turn.
     if (!opts.isRetry) {
       silentRestartsRef.current = 0
-      oneShotFallbackUsedRef.current = false
-      heardAnythingRef.current = false
     }
     // Every mode joins the loop, including 'remaining': after a
     // what's-left answer the app listens again, as the deck promises.
@@ -746,10 +722,10 @@ export default function App() {
     setListening(mode)
     listeningRef.current = true
     setHeard('')
-    // Per-session accumulation for the quiet-grace: final segments in
-    // order, the in-progress interim tail, and a high-water mark so a
-    // final segment is never scored twice. The session settles exactly
-    // once, in finalize().
+    // Per-session accumulation: final segments in order and a
+    // high-water mark so a final segment is never scored twice. (The
+    // interim tail stays empty in one-shot mode.) The session settles
+    // exactly once, in finalize().
     const finalParts = []
     let latestInterim = ''
     let processedFinals = 0
@@ -772,14 +748,12 @@ export default function App() {
       const full = opts.accumulateWith ? `${opts.accumulateWith} ${combined}`.trim() : combined
       // Nothing heard yet: re-arm the grace and keep waiting (fix pass
       // 9) — returning silently used to strand the session until the
-      // 20 s timer. The 8 s no-result fallback and the 20 s timer
-      // still bound the turn.
+      // 20 s timer, which still bounds the turn.
       if (!full) { armGrace(); return }
       settled = true
       clearGrace()
-      clearFallbackTimer()
       if (listenTimerRef.current) { clearTimeout(listenTimerRef.current); listenTimerRef.current = null }
-      // End the continuous session: the abort fires 'aborted'
+      // End the session: the abort fires 'aborted'
       // (ignored) and onend (ignored — settled, and the loop is no
       // longer LISTENING by then).
       if (recogRef.current === recog) { try { recog.abort() } catch { /* ignore */ } recogRef.current = null }
@@ -845,26 +819,8 @@ export default function App() {
         say(Ls('tapMicAgain'))
       }
     }, 20000)
-    // No-result fallback (fix pass 9): if this continuous session
-    // produces no result at all within ~8 s, continuous mode is not
-    // delivering on this device — fall back to a one-shot session for
-    // the same turn (the pass-7 behaviour, proven on the user's device).
-    // Not an extra retry: the fallback keeps the turn's budgets.
-    // elapsedMs is the timer delay itself (the timer fires at exactly
-    // NO_RESULT_FALLBACK_MS, so the elapsed time is at least that).
-    if (!oneShot) {
-      fallbackTimerRef.current = setTimeout(() => {
-        if (recogRef.current !== recog || sessionIdRef.current !== sessionId || settled) return
-        if (!shouldFallbackOneShot({ elapsedMs: NO_RESULT_FALLBACK_MS, heardAnything: heardAnythingRef.current, oneShot, fallbackUsed: oneShotFallbackUsedRef.current })) return
-        oneShotFallbackUsedRef.current = true
-        listen(mode, onResult, { ...opts, isRetry: true, oneShot: true })
-      }, NO_RESULT_FALLBACK_MS)
-    }
     recog.onresult = (e) => {
       if (sessionIdRef.current !== sessionId || settled) return
-      // Any result at all means the service is delivering (fix pass 9):
-      // the no-result fallback must not fire for this turn.
-      if (e.results && e.results.length > 0) heardAnythingRef.current = true
       // Try the recognition alternatives in order (maxAlternatives 3):
       // the top hypothesis is often a mishearing, and a lower one may
       // be the medicine / symptom / yes-no the user actually said.
@@ -896,17 +852,16 @@ export default function App() {
       }
       const tail = e.results[processedFinals]
       latestInterim = tail && !tail.isFinal && tail[0] && typeof tail[0].transcript === 'string' ? tail[0].transcript : ''
-      // One-shot fallback (fix pass 9): the session already ended the
+      // One-shot (fix pass 10): the session already ended the
       // utterance — accept the turn now instead of waiting out the grace.
-      if (oneShot && processedFinals > 0) { finalize(); return }
-      // Every result — interim or final — resets the quiet-grace: the
-      // turn is only accepted after GRACE_MS with no new speech.
+      if (processedFinals > 0) { finalize(); return }
+      // No final yet (should not happen with interimResults off): fall
+      // back to the quiet-grace so the session still settles.
       armGrace()
     }
     recog.onerror = (event) => {
       if (sessionIdRef.current !== sessionId || settled) return
       clearGrace()
-      clearFallbackTimer()
       if (recogRef.current === recog) recogRef.current = null
       if (listenTimerRef.current) { clearTimeout(listenTimerRef.current); listenTimerRef.current = null }
       setListening(null)
@@ -963,7 +918,6 @@ export default function App() {
       // its onend must not speak a retry for a turn already answered.
       if (sessionIdRef.current !== sessionId || settled) return
       clearGrace()
-      clearFallbackTimer()
       if (recogRef.current === recog) recogRef.current = null
       if (listenTimerRef.current) { clearTimeout(listenTimerRef.current); listenTimerRef.current = null }
       setListening(null)
@@ -1784,7 +1738,6 @@ export default function App() {
     // handlers early-return on their session-identity guard.
     if (graceTimerRef.current) { clearTimeout(graceTimerRef.current); graceTimerRef.current = null }
     if (listenTimerRef.current) { clearTimeout(listenTimerRef.current); listenTimerRef.current = null }
-    clearFallbackTimer()
     if (recogRef.current) { try { recogRef.current.abort() } catch { /* ignore */ } }
     recogRef.current = null
     sessionIdRef.current += 1
