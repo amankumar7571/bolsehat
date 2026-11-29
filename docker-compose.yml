@@ -1,7 +1,10 @@
 services:
   bolsehat:
     build: .
-    image: bolsehat:latest
+    # Tag per commit when you want a fresh image per build:
+    # BOLSEHAT_TAG=$(git rev-parse --short HEAD) docker compose up --build
+    # (without it, the image is tagged `latest` and a bare `up` reuses it).
+    image: bolsehat:${BOLSEHAT_TAG:-latest}
     ports:
       - "8080:80"
     restart: unless-stopped

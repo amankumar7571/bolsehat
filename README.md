@@ -6,7 +6,7 @@
 
 Built voice-first, by voice — drafted with Wispr Flow; the app runs on browser Web Speech API (hi-IN + en-IN), zero keys, zero backend.
 
-**Try it live: https://bolsehat.netlify.app/** — Chrome में खोलिए, कुछ इंस्टॉल नहीं करना।
+**Try it live: https://bolsehat.vercel.app/** — Chrome में खोलिए, कुछ इंस्टॉल नहीं करना।
 
 Scaler × Wispr Flow हैकाथॉन — Round 2 सबमिशन।
 
@@ -69,7 +69,7 @@ Scaler × Wispr Flow हैकाथॉन — Round 2 सबमिशन।
 
 English mode में यही सूची **BP tablet — 8:00 AM · Diabetes medicine — 2:00 PM · Vitamin tablet — 9:00 PM** दिखती है। अपनी जोड़ी हुई दवाई का नाम उसी रूप में दिखता है जिस रूप में आपने उसे लिखा/बोला था।
 
-नई दवाई आवाज़ से भी जोड़ी जा सकती है (*“विटामिन की गोली रात 9 बजे जोड़ो”*) और फॉर्म से भी (नाम + समय)। आज का हिसाब (ली गई / बची हुई) एक अलग सेक्शन में दिखता है। लक्षण सारांश रीफ़्रेश के बाद भी रहता है। दवाई का हिसाब 90 दिनों तक रखा जाता है; हर दर्ज खुराक के साथ उसका स्रोत (आवाज़ या टैप) और समय सहेजा जाता है।
+नई दवाई आवाज़ से भी जोड़ी जा सकती है (*“विटामिन की गोली रात 9 बजे जोड़ो”*) और फॉर्म से भी (नाम + समय)। आज का हिसाब (ली गई / बची हुई) एक अलग सेक्शन में दिखता है। लक्षण सारांश रीफ़्रेश के बाद भी रहता है। दवाई का हिसाब 90 दिनों तक रखा जाता है; हर दर्ज खुराक के साथ उसका स्रोत (आवाज़ या टैप) और समय सहेजा जाता है। बिना तारीख़ का लक्षण सारांश कभी अपने आप नहीं मिटता — जब तक आप उसे मिटाते नहीं, वह रहता है, क्योंकि उसकी उम्र नापी नहीं जा सकती।
 
 ## चलाइए (Docker — सुझाया गया तरीका)
 
@@ -81,15 +81,15 @@ docker compose up --build
 
 फिर ब्राउज़र में खोलिए: **http://localhost:8080**
 
-बस — कोई और कदम नहीं। `docker compose up --build` ही प्रोजेक्ट बनाता है और चलाता है (multi-stage Dockerfile: Node 24.22.3-alpine → nginx 1.28.2-alpine, दोनों digest से पिन किए गए; port 8080 → 80)। दोनों digest multi-arch manifest हैं (amd64 + arm64) — Apple Silicon पर भी वही digest चलता है। बैकग्राउंड में चलाने के लिए `docker compose up --build -d`। रोकने के लिए:
+बस — कोई और कदम नहीं। `docker compose up --build` ही प्रोजेक्ट बनाता है और चलाता है (multi-stage Dockerfile: Node 24.22.3-alpine → nginx 1.28.2-alpine, दोनों digest से पिन किए गए; port 8080 → 80)। हर कमिट पर अलग छवि (image) चाहिए तो: `BOLSEHAT_TAG=$(git rev-parse --short HEAD) docker compose up --build` — नहीं तो `latest` टैग ही दोबारा बनता है, और बिना `--build` के `up` पुरानी छवि चलाता है। दोनों digest multi-arch manifest हैं (amd64 + arm64) — Apple Silicon पर भी वही digest चलता है। बैकग्राउंड में चलाने के लिए `docker compose up --build -d`। रोकने के लिए:
 
 ```bash
 docker compose down
 ```
 
-**ध्यान दें:** यह Docker छवि **localhost डेमो के लिए** है — plain HTTP, कोई TLS नहीं। असली लाइव लिंक Netlify पर है (HTTPS): https://bolsehat.netlify.app/ । अगर port 8080 पहले से इस्तेमाल हो रहा है, तो `docker compose up` “port is already allocated” कहकर रुकेगा — या तो वह दूसरी सेवा बंद कीजिए, या `docker-compose.yml` में `8080:80` को किसी खाली port (जैसे `8081:80`) से बदलिए।
+**ध्यान दें:** यह Docker छवि **localhost डेमो के लिए** है — plain HTTP, कोई TLS नहीं। असली लाइव लिंक Vercel पर है (HTTPS): https://bolsehat.vercel.app/ । अगर port 8080 पहले से इस्तेमाल हो रहा है, तो `docker compose up` “port is already allocated” कहकर रुकेगा — या तो वह दूसरी सेवा बंद कीजिए, या `docker-compose.yml` में `8080:80` को किसी खाली port (जैसे `8081:80`) से बदलिए।
 
-या सीधे लाइव आज़माइए (कुछ इंस्टॉल नहीं करना): **https://bolsehat.netlify.app/** — Chrome में खोलिए, ऑनलाइन।
+या सीधे लाइव आज़माइए (कुछ इंस्टॉल नहीं करना): **https://bolsehat.vercel.app/** — Chrome में खोलिए, ऑनलाइन।
 
 ## चलाइए (Node — विकास के लिए)
 

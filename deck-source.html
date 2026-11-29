@@ -76,7 +76,7 @@ td.t { font-weight: bold; color: #0b6e5a; white-space: nowrap; }
     <div class="fact"><b>Zero backend</b>No account, no server, no API keys, no tracking of your logged health data — spoken words go to Google’s speech service as audio (see next fact)</div>
     <div class="fact"><b>Health data stays on-device</b>Voice audio goes to Google’s speech service when you speak</div>
   </div>
-  <p class="lede" style="margin-top:5mm;">Try it live: <b>https://bolsehat.netlify.app/</b> — Chrome, online, nothing to install.</p>
+  <p class="lede" style="margin-top:5mm;">Try it live: <b>https://bolsehat.vercel.app/</b> — Chrome, online, nothing to install.</p>
   <div class="note" style="margin-top:7mm;">Built voice-first, by voice — drafted with Wispr Flow; the app runs on browser Web Speech API (hi-IN + en-IN), zero keys, zero backend. <b>There is no Flow API integration in the app</b> — Wispr Flow was the build tool, not a component of the product.</div>
   <div class="footer"><span>BolSehat • Scaler × Wispr Flow — Round 2 • Healthcare track</span><span><b>Prototype — not a medical device</b> &nbsp;·&nbsp; <span class="pageno">1 / 8</span></span></div>
 </div>
@@ -172,7 +172,7 @@ td.t { font-weight: bold; color: #0b6e5a; white-space: nowrap; }
   <p class="lede">No pilot has run yet. Nothing on this slide is a measured result — these are the targets a pilot will be judged against, and exactly how each will be measured.</p>
   <div class="stat-row">
     <div class="stat"><div class="num">80%+</div><div class="lbl">of scheduled doses voice-initiated each week — by week 12</div><div class="how"><span class="tag warn-tag">PILOT TARGET</span><br>Measured: the app computes the weekly voice-initiated share (voice-initiated entries in the last 7 days / scheduled doses) and the first-week baseline (the same measure over the first 7 days of use) and shows both in the dose log — against each user’s own first week. Scheduled doses = current medicine list × 7 days — an approximation: deleting a medicine mid-week shrinks the denominator, and adding one mid-week inflates it for the days before it existed. The first-week baseline assumes 7 days even if fewer days were logged, so it reads low until a full first week exists. Every logged dose records its source (voice or tap) and time, and the log is kept 90 days.</div></div>
-    <div class="stat"><div class="num">90%</div><div class="lbl">of red-flag alerts acknowledged on the elder’s device within 10 minutes</div><div class="how"><span class="tag warn-tag">PILOT TARGET</span><br>Measured: acknowledgement tapped in the app on the elder’s device — anyone holding it taps “✅ देखा गया”, and the app records the acknowledgement time (<code>acknowledgedAt</code>, shown in 12-hour time in the alert log). Honest limit: this measures on-device acknowledgement, not a family member’s phone — a family member who is not holding the device cannot tap it, so the pilot cannot attribute the tap.</div></div>
+    <div class="stat"><div class="num">90%</div><div class="lbl">of red-flag alerts (symptom red flags only) acknowledged on the elder’s device within 10 minutes</div><div class="how"><span class="tag warn-tag">PILOT TARGET</span><br>Measured: acknowledgement tapped in the app on the elder’s device — anyone holding it taps “✅ इस डिवाइस पर देखा गया”, and the app records the acknowledgement time (<code>acknowledgedAt</code>, shown in 12-hour time in the alert log). Honest limit: this measures on-device acknowledgement, not a family member’s phone — a family member who is not holding the device cannot tap it, so the pilot cannot attribute the tap.</div></div>
     <div class="stat"><div class="num">3 mo</div><div class="lbl">elders still answering the app daily after three months</div><div class="how"><span class="tag warn-tag">PILOT TARGET</span><br>Measured: daily dose-log + evening check-in activity over 3 months — the log is kept 90 days, so a 90-day window is measurable (retention, from the Round 1 draft).</div></div>
   </div>
   <div class="note">With BolSehat, when the elder taps share on a dose, the confirmation opens in the share sheet (or copies, ready to paste) instead of a worried call, and a red-flag alert shared from the app reaches the family in minutes instead of days — <b>that is the change the pilot must prove</b>, not a result we claim today. If the pilot misses a target, the target — not the data — is what changes.</div>
@@ -216,7 +216,7 @@ td.t { font-weight: bold; color: #0b6e5a; white-space: nowrap; }
       <ul>
         <li><code>docker compose up --build</code> (add <code>-d</code> to run in the background) → open <code>http://localhost:8080</code> in Chrome. <code>docker compose down</code> to stop. That is the whole setup — no keys, no accounts.</li>
         <li>Or for development: <code>npm ci</code> → <code>npm run dev</code> (Node ≥ 20.19 — Vite 8 needs ≥ 20.19 / 22.12). Preview: <code>npm run preview</code> → <code>http://localhost:4173</code>.</li>
-        <li>Or try it live, nothing to install: <code>https://bolsehat.netlify.app/</code> (Chrome, online).</li>
+        <li>Or try it live, nothing to install: <code>https://bolsehat.vercel.app/</code> (Chrome, online).</li>
         <li>Needs: Chrome or Edge, online, microphone permission. Voice recognition needs the internet; Firefox cannot do it.</li>
       </ul>
       <h2>Under the hood</h2>
@@ -262,7 +262,7 @@ td.t { font-weight: bold; color: #0b6e5a; white-space: nowrap; }
       <h2>Try it</h2>
       <ul>
         <li><code>docker compose up --build</code> → <code>http://localhost:8080</code> (Chrome, online).</li>
-        <li>Or live, nothing to install: <code>https://bolsehat.netlify.app/</code>.</li>
+        <li>Or live, nothing to install: <code>https://bolsehat.vercel.app/</code>.</li>
         <li>Demo starter set: <span class="hindi">बीपी की गोली — सुबह 8:00 बजे · डायबिटीज की दवाई — दोपहर 2:00 बजे · विटामिन की गोली — रात 9:00 बजे</span>.</li>
         <li><b>Pilot goal (Round 1):</b> one lakh families, every evening without worry — a goal to earn, not a result to claim.</li>
       </ul>

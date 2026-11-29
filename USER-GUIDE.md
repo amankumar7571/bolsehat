@@ -32,7 +32,7 @@ Then open http://localhost:5173 in Chrome. (Node ≥ 20.19 is needed — Vite 8 
 
 **Option C — Live, no install:**
 
-Open **https://bolsehat.netlify.app/** in Chrome (online). Nothing to install.
+Open **https://bolsehat.vercel.app/** in Chrome (online). Nothing to install.
 
 ## First time / पहली बार
 
