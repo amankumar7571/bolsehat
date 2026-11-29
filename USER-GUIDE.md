@@ -72,7 +72,7 @@ These are saved on your device (localStorage). You can add your own medicines by
 3. The app repeats what it heard: "आपने कहा — बीपी की गोली ले ली है। क्या यह सही है?" (in English: the same read-back in English)
 4. Tap **हाँ** (or say "हाँ" — in English, "Yes") to confirm (the dose is logged) or **नहीं** ("No") to try again. **No need to tap the mic again** — the app is already listening after its reply.
 5. The app speaks a confirmation back, in your language
-6. If a dose was logged by mistake, tap **हटाइए** next to that dose — every taken dose has its own undo. Each taken dose also has a **share button** — tap it to send that dose's confirmation to family. Each medicine can also be deleted separately (🗑 हटाइए → पक्का हटाएँ?).
+6. If a dose was logged by mistake, tap **↩ यह खुराक हटाइए** next to that dose — every taken dose has its own undo. Each taken dose also has a **share button** — tap it to send that dose's confirmation to family. Each medicine can also be deleted separately (🗑 हटाइए → ✅ हाँ / ❌ नहीं).
 
 ## 2. Ask what is left today / आज की कौन सी दवाई बची है
 
@@ -104,14 +104,14 @@ These are saved on your device (localStorage). You can add your own medicines by
 ## 5. Evening check-in / शाम की जाँच — आज कैसा रहा?
 
 - Say: "आज अच्छा रहा" / "आज ठीक रहा" / "आज खराब रहा" — or tap the big buttons: 😊 अच्छा / 😐 ठीक-ठाक / 😟 खराब
-- The app confirms your mood before saving it — a misheard "खराब" cannot create an alert on its own — and you can correct today's check-in by choosing again. The app answers in your language and saves today's mood, shown in today's log.
+- The app confirms your mood before saving it — a misheard "खराब" cannot create an alert on its own — and you can correct today's check-in by choosing again. The app answers in your language and saves today's mood, shown in the evening check-in card.
 - Saying or tapping **खराब** also creates a family alert (see below).
 
 ## 6. Family alerts / परिवार अलर्ट
 
 - A **red-flag symptom** (confirmed by you), a **खराब** evening check-in, a dose that is still not taken **15 minutes after its time**, or tapping **"मदद चाहिए"** creates an alert in the app.
-- **Nothing is sent automatically.** Tap **"परिवार को अलर्ट भेजिए"** to share it (share sheet, or copy → paste in WhatsApp to family). Copy means copied, not sent — paste it in WhatsApp to actually send it. This is **not SMS or a phone call**.
-- After family replies, tap **"परिवार ने देख लिया"** — the alert is marked acknowledged in the app, together with the time it was acknowledged (shown as, e.g., "परिवार ने देखा — दोपहर 2:35 बजे"). This tap happens on this device — it records that someone holding the phone marked it seen, not a remote read receipt from a family member elsewhere.
+- **Nothing is sent automatically.** Tap **"📤 परिवार को बताइए"** to share it (share sheet, or copy → paste in WhatsApp to family). Copy means copied, not sent — paste it in WhatsApp to actually send it. This is **not SMS or a phone call**.
+- After family replies, tap **"✅ देखा गया"** — the alert is marked acknowledged in the app, together with the time it was acknowledged (shown as, e.g., "✅ इस डिवाइस पर देखा गया — दोपहर 2:35 बजे"). This tap happens on this device — it records that someone holding the phone marked it seen, not a remote read receipt from a family member elsewhere.
 
 ## 7. Reminders / याद दिलाना
 
@@ -123,14 +123,14 @@ These are saved on your device (localStorage). You can add your own medicines by
 ## If voice does not understand / आवाज़ समझ न आए तो
 
 - After **2 consecutive failed tries** — no speech heard, a recognition error, the 20-second timeout, or speech that matched nothing in the current flow — big buttons appear: **हाँ / नहीं / मदद चाहिए** — tap instead of repeating yourself.
-- **हाँ / नहीं** answer whatever confirmation is open at the time (a dose, a symptom summary, a new medicine). If no confirmation is open, **हाँ** means "yes, I took a medicine" and the app asks which one (tap its button). **मदद चाहिए** opens the family-alert share flow: if an alert is still unsent, that alert is shared; otherwise a "मदद चाहिए" alert is created and shared right away (share sheet, or copy → paste in WhatsApp).
+- **हाँ / नहीं** answer whatever confirmation is open at the time (a dose, a symptom summary, a new medicine). If no confirmation is open, **हाँ** means "yes, I took a medicine" and the app asks which one (tap its button). **मदद चाहिए** creates a family alert — share it from the alert with one tap. Nothing is shared automatically.
 - The counter resets as soon as any voice is heard successfully, and **"🔄 फिर से कोशिश कीजिए"** hides the buttons. Tapping **रुकिए** to stop listening does not count as a failure.
 - While listening, tap **रुकिए** to stop. Listening stops by itself after 20 seconds of silence. Remember: after the app speaks a reply it **listens again on its own** — you only tap the mic once to start a conversation, not before every reply.
 - If the mic was denied, the app tells you how to allow it (tap the lock icon in the address bar) — it does not just say "try again".
 
 ## Dose log / दवाई का रिकॉर्ड
 
-The dose-log view shows today's taken and missed doses, so family can see at a glance what was taken and what was missed. Each taken dose has its own undo (हटाइए) and share button. The log keeps 90 days; each logged dose records whether it was logged by voice or by tap, with the time, in 12-hour format.
+The dose-log view shows today's taken and missed doses, so family can see at a glance what was taken and what was missed. Each taken dose has its own undo (↩ यह खुराक हटाइए) and share button. The log keeps 90 days; each logged dose records whether it was logged by voice or by tap, with the time, in 12-hour format.
 
 ## Privacy / गोपनीयता
 
@@ -138,7 +138,7 @@ The dose-log view shows today's taken and missed doses, so family can see at a g
 - **Health data stays on-device; voice audio goes to Google's speech service when you speak.** स्वास्थ्य जानकारी इसी डिवाइस पर रहती है; आप बोलते हैं तब आवाज़ का ऑडियो Google की स्पीच सेवा को जाता है (ऑनलाइन)। Fonts are system fonts — no Google Fonts request.
 - **Shared device, no lock:** anyone holding the phone can see your medicines, symptom summary and alerts, share them, or wipe everything — the app has no PIN or lock.
 - **Spoken replies can be heard nearby** — the app answers aloud, so people in the room can hear medicine names and symptoms.
-- Nothing is sent to family automatically — only when **you** tap Share, Copy, or "परिवार को अलर्ट भेजिए". Copy means copied, not sent — paste it in WhatsApp to actually send it.
+- Nothing is sent to family automatically — only when **you** tap Share, Copy, or "📤 परिवार को बताइए". Copy means copied, not sent — paste it in WhatsApp to actually send it.
 - Voice recognition in Chrome sends audio to Google's speech service (online). The app itself records, stores, or sends no audio.
 - **"मेरी सारी जानकारी मिटाइए"** (a button at the bottom of the app, in the footer) erases everything on this device — medicines too — after one confirmation. This cannot be undone. The dose log is kept for 90 days; symptom summaries, check-ins and alerts stay only on this device and can be erased with "मेरी सारी जानकारी मिटाइए".
 - If a family member is setting up the app for the elder, it should be with the elder's consent.
@@ -150,7 +150,7 @@ The dose-log view shows today's taken and missed doses, so family can see at a g
 - If the app mishears you, tap **नहीं** and say it again — the read-back ("आपने कहा… सही है?") is there to catch mistakes
 - If the mic does not work, check Chrome's microphone permission (lock icon in the address bar)
 - If speech recognition is not available in your browser, the big buttons and typing still work
-- Everything you see on screen is also spoken aloud
+- App speaks its questions, read-backs, confirmations and reminders aloud, but dose log, symptom history and alerts list must be read on screen
 
 ## Please note / ध्यान दें
 

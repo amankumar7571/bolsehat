@@ -44,6 +44,17 @@ code { font-family: "Liberation Mono", "DejaVu Sans Mono", monospace; font-size:
 .fact b { display: block; font-size: 11pt; }
 .flow-step { margin-bottom: 3.5mm; }
 .flow-step b.n { color: #0b6e5a; }
+/* Slide 4 only — the corrected wording is longer; tighten type + spacing so nothing clips. */
+.slide4 { padding: 8mm 14mm 7mm 14mm; }
+.slide4 h1 { font-size: 23pt; margin-bottom: 3mm; }
+.slide4 .kicker { margin-bottom: 2.5mm; }
+.slide4 .cols { gap: 6mm; }
+.slide4 .col-narrow { flex: 0 0 82mm; }
+.slide4 .flow-step { font-size: 10.5pt; line-height: 1.38; margin-bottom: 2.2mm; }
+.slide4 .hindi { font-size: 10.5pt; }
+.slide4 li { font-size: 10.5pt; line-height: 1.38; margin-bottom: 1.6mm; }
+.slide4 h2 { font-size: 12pt; margin-bottom: 2mm; padding-bottom: 1mm; }
+.slide4 .footer { bottom: 4mm; }
 .check { color: #0b6e5a; font-weight: bold; }
 .cross { color: #8a2f2f; font-weight: bold; }
 table { border-collapse: collapse; font-size: 11pt; }
@@ -126,26 +137,26 @@ td.t { font-weight: bold; color: #0b6e5a; white-space: nowrap; }
 </div>
 
 <!-- ============ SLIDE 4 — PRODUCT ============ -->
-<div class="slide">
+<div class="slide slide4">
   <p class="kicker">3 • The product — what is actually built</p>
   <h1>Speak, confirm, <span class="accent">then</span> act</h1>
   <div class="cols">
     <div class="col">
-      <div class="flow-step"><b class="n">1 · Log a dose by voice.</b> <span class="hindi">“मैंने बीपी की गोली ले ली”</span> — the app reads back <span class="hindi">“आपने कहा — बीपी की गोली ले ली है। क्या यह सही है?”</span> Only <span class="hindi">हाँ</span> (voice or button) logs the dose. In English mode the same flow runs in English (“I took my BP tablet” → “Yes”). A bare <span class="hindi">“दवाई ले ली”</span> is never guessed: several doses left → the app speaks the remaining names and asks <span class="hindi">कौन सी दवाई</span> (answer by voice, or tap that medicine’s big button); exactly one left → it confirms that one directly; none left → it says the day’s doses are already logged. Nothing is ever logged unconfirmed. Tap <span class="hindi">“ले ली ✓”</span> asks first too. Undo any dose (<span class="hindi">“हटाइए”</span>); delete any medicine separately.</div>
-      <div class="flow-step"><b class="n">2 · Ask what is left.</b> <span class="hindi">“आज की कौन सी दवाई बची है?”</span> — the app speaks the remaining doses, and shows remaining and missed doses on screen, in 12-hour time in the current language (<span class="hindi">सुबह 8:00 बजे, दोपहर 2:00 बजे, रात 9:00 बजे</span>). If no medicine is added at all, the app says so plainly — it never claims “all taken” when the list is empty.</div>
-      <div class="flow-step"><b class="n">3 · Describe a symptom.</b> <b>29 symptoms</b> understood, in Hindi or English (<span class="hindi">बुखार, खाँसी, सीने में दर्द, साँस लेने में तकलीफ, चक्कर, बेहोशी/भ्रम…</span>). Usually <b>two</b> clarifying questions — <span class="hindi">कब से, कितना तेज़</span> — re-asked when unanswered; three if <span class="hindi">“कल”</span> needs clarifying (yesterday or tomorrow), never guessed. The summary is confirmed by the user (on-screen <span class="hindi">हाँ / नहीं</span> or voice) <b>before Share / Copy unlock</b>, and it persists across reloads.</div>
-      <div class="flow-step"><b class="n">4 · Add a medicine + evening check-in.</b> Voice add confirms name + time; if no time is heard the app asks for it — it never silently stores 08:00. The form time starts empty and also confirms before saving — nothing is saved without a time. Duplicate names are blocked. Evening <span class="hindi">“आज कैसा रहा?”</span> — voice (<span class="hindi">अच्छा / ठीक-ठाक / खराब</span>) or three big buttons; the mood is confirmed before saving and can be corrected by choosing again; spoken acknowledgement; today’s mood saved in the log.</div>
-      <div class="flow-step"><b class="n">5 · When voice fails.</b> After <b>2 consecutive failed listens</b> (no speech, error, timeout, no match) — three big buttons: <span class="hindi">हाँ / नहीं / मदद चाहिए</span>. <span class="hindi">“मदद चाहिए”</span> shares a family alert. Big <span class="hindi">हाँ / नहीं</span> buttons sit beside every read-back; typing always works too. After each spoken reply the app listens again on its own — tap the mic once and just talk; <span class="hindi">“रुकिए”</span> (or silence) stops it.</div>
+      <div class="flow-step"><b class="n">1 · Log a dose by voice.</b> <span class="hindi">“मैंने बीपी की गोली ले ली”</span> — the app reads back <span class="hindi">“आपने कहा — बीपी की गोली ले ली है। क्या यह सही है?”</span> Only <span class="hindi">हाँ</span> (voice or button) logs the dose; English mode runs the same flow in English (“I took my BP tablet” → “Yes”). A bare <span class="hindi">“दवाई ले ली”</span> is never guessed: several doses left → the app names them and asks <span class="hindi">कौन सी दवाई</span> (voice, or tap that medicine’s big button); exactly one left → it confirms that one; none left → it says the day’s doses are already logged. Nothing is ever logged unconfirmed. Tap <span class="hindi">“ले ली ✓”</span> asks first too. Undo a dose (<span class="hindi">“↩ यह खुराक हटाइए”</span> in the log); <span class="hindi">“हटाइए”</span> beside an untaken medicine deletes it.</div>
+      <div class="flow-step"><b class="n">2 · Ask what is left.</b> <span class="hindi">“आज की कौन सी दवाई बची है?”</span> — the app speaks the remaining doses and shows remaining and missed doses on screen, in 12-hour time in the current language (<span class="hindi">सुबह 8:00 बजे, दोपहर 2:00 बजे, रात 9:00 बजे</span>). With no medicines added, it says so plainly — it never claims “all taken” when the list is empty.</div>
+      <div class="flow-step"><b class="n">3 · Describe a symptom.</b> <b>29 symptoms</b> understood, in Hindi or English (<span class="hindi">बुखार, खाँसी, सीने में दर्द, साँस लेने में तकलीफ, चक्कर, बेहोशी/भ्रम…</span>). Usually <b>two</b> clarifying questions — <span class="hindi">कब से, कितना तेज़</span> — re-asked when unanswered; three if <span class="hindi">“कल”</span> needs clarifying (yesterday or tomorrow), never guessed. The summary is confirmed (on-screen <span class="hindi">हाँ / नहीं</span> or voice) <b>before Share / Copy unlock</b>, and it persists across reloads.</div>
+      <div class="flow-step"><b class="n">4 · Add a medicine + evening check-in.</b> Voice add confirms name + time; no time heard → the app asks for it — it never silently stores 08:00. The form time starts empty and also confirms before saving. Duplicate names are blocked. Evening <span class="hindi">“आज कैसा रहा?”</span> — voice (<span class="hindi">अच्छा / ठीक-ठाक / खराब</span>) or three big buttons; the mood is confirmed before saving and can be corrected by choosing again; spoken acknowledgement; today’s mood is saved and shown in the evening check-in card.</div>
+      <div class="flow-step"><b class="n">5 · When voice fails.</b> After <b>2 consecutive failed listens</b> (no speech, error, timeout, no match) — three big buttons: <span class="hindi">हाँ / नहीं / मदद चाहिए</span>. <span class="hindi">“मदद चाहिए”</span> creates a family alert — share it from the alert with one tap. <span class="hindi">हाँ / नहीं</span> buttons sit beside every read-back; typing always works too. After each spoken reply the app listens again on its own — tap the mic once and just talk; <span class="hindi">“रुकिए”</span> (or silence) stops it.</div>
     </div>
     <div class="col col-narrow">
       <h2>Family alerts — shared, never sent</h2>
       <ul>
         <li>A red flag — chest pain, breathlessness, very high fever, fainting/confusion, BP/sugar rising — a dose 15 minutes overdue, a “खराब” check-in, or a “मदद चाहिए” call creates an in-app alert.</li>
-        <li><b>Nothing is ever sent automatically.</b> Tap <span class="hindi">“📤 परिवार को बताइए”</span> to share (share sheet, or copy → WhatsApp) — no SMS, no calls, no backend. Copy means copied, not sent. <span class="hindi">“✅ देखा गया”</span> is tracked in-app (shown as <span class="hindi">“✅ इस डिवाइस पर देखा गया”</span> with the time).</li>
+        <li><b>Nothing is ever sent automatically.</b> Tap <span class="hindi">“📤 परिवार को बताइए”</span> to share (share sheet, or copy → WhatsApp) — no SMS, no calls, no backend. <span class="hindi">“✅ देखा गया”</span> is tracked in-app (shown as <span class="hindi">“✅ इस डिवाइस पर देखा गया”</span> with the time).</li>
       </ul>
       <h2>Language, reminders &amp; when voice fails</h2>
       <ul>
-        <li><b>Language toggle — one tap in the header</b> switches the whole app to English (UI + en-IN voice + English parsing); choice persists; Hindi is the default.</li>
+        <li><b>Language toggle — one tap in the header</b> switches the whole app to English (UI + en-IN voice + parsing); choice persists; Hindi is the default.</li>
         <li><b>Spoken reminders, once per dose</b> — plus optional browser notifications (<span class="hindi">“🔔 सूचना चालू कीजिए”</span>, permission-based). App-open only, no server alarm; denied / unsupported → voice-only.</li>
         <li><span class="hindi">“रुकिए”</span> stop + 20-second timeout. Mic denied → guidance in the current language.</li>
       </ul>
@@ -161,7 +172,7 @@ td.t { font-weight: bold; color: #0b6e5a; white-space: nowrap; }
   <p class="lede">No pilot has run yet. Nothing on this slide is a measured result — these are the targets a pilot will be judged against, and exactly how each will be measured.</p>
   <div class="stat-row">
     <div class="stat"><div class="num">80%+</div><div class="lbl">of scheduled doses confirmed by voice each week — by week 12</div><div class="how"><span class="tag warn-tag">PILOT TARGET</span><br>Measured: weekly voice-confirmed share of scheduled doses — every logged dose records its source (voice or tap) and time, and the log is kept 90 days — against each user’s own first week.</div></div>
-    <div class="stat"><div class="num">90%</div><div class="lbl">of red-flag alerts acknowledged by a family member within 10 minutes</div><div class="how"><span class="tag warn-tag">PILOT TARGET</span><br>Measured: acknowledgement tapped in the app on the elder’s device — family taps “परिवार ने देख लिया”, and the app records the acknowledgement time (<code>acknowledgedAt</code>, shown in 12-hour time in the alert log). Honest limit: a family member who is not holding the device cannot tap it.</div></div>
+    <div class="stat"><div class="num">90%</div><div class="lbl">of red-flag alerts acknowledged by a family member within 10 minutes</div><div class="how"><span class="tag warn-tag">PILOT TARGET</span><br>Measured: acknowledgement tapped in the app on the elder’s device — family taps “✅ देखा गया”, and the app records the acknowledgement time (<code>acknowledgedAt</code>, shown in 12-hour time in the alert log). Honest limit: a family member who is not holding the device cannot tap it.</div></div>
     <div class="stat"><div class="num">3 mo</div><div class="lbl">elders still answering the app daily after three months</div><div class="how"><span class="tag warn-tag">PILOT TARGET</span><br>Measured: daily dose-log + evening check-in activity over 3 months — the log is kept 90 days, so the full window is measurable (retention, from the Round 1 draft).</div></div>
   </div>
   <div class="note">With BolSehat, when the elder taps share, the family gets that dose’s confirmation instead of a worried call, and a shared red-flag alert reaches them in minutes instead of days — <b>that is the change the pilot must prove</b>, not a result we claim today. If the pilot misses a target, the target — not the data — is what changes.</div>
