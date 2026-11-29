@@ -56,10 +56,13 @@ test('F1: tryResume resolves the resumed handler through handlerForMode', () => 
 })
 
 test('F1: listen() hears the current language and scores alternatives on current state', () => {
-  assert.ok(appSource.includes("recog.lang = langRef.current === 'en' ? 'en-IN' : 'hi-IN'"), 'recognition must use the current language')
-  assert.ok(appSource.includes('pickBestAlternative(alternatives, mode, langRef.current'), 'alternative scoring must use the current language')
+  // Fix pass 8: recognition may be forced to the other language for a
+  // cross-language retry, but the DEFAULT is still the current one.
+  assert.ok(appSource.includes("const recogLang = opts.retryLang || langRef.current"), 'recognition must default to the current language')
+  assert.ok(appSource.includes("recog.lang = recogLang === 'en' ? 'en-IN' : 'hi-IN'"), 'recognition must use the recognition language')
+  assert.ok(appSource.includes('pickBestAlternative(alternatives, mode, recogLang, ctx)'), 'alternative scoring must use the recognition language')
   assert.ok(appSource.includes('const c = convRef.current || { meds, pendingDose, pendingTapDose, pendingSymptom, awaitingAnswer, pendingCheckin }'), 'the alternatives context must come from the ref')
-  assert.ok(appSource.includes('meds: c.meds.map((m) => ({ ...m, name: medDisplayName(m, langRef.current) }))'), 'medicine names must render in the current language')
+  assert.ok(appSource.includes('meds: c.meds.map((m) => ({ ...m, name: medDisplayName(m, recogLang) }))'), 'medicine names must render in the recognition language')
   assert.ok(appSource.includes('pendingConfirm: Boolean(c.pendingDose || c.pendingTapDose || c.pendingSymptom)'), 'pendingConfirm must come from the ref')
 })
 
@@ -91,7 +94,10 @@ test('F1: a bare yes/no is never a medicine name', () => {
   assert.ok(appSource.includes('const bareYesNo = ['), 'the bare-answer guard must exist')
   assert.ok(appSource.includes("if (bareYesNo.includes(name.trim().toLowerCase()))"), 'the guard must match the whole extracted name')
   const guard = appSource.slice(appSource.indexOf('const bareYesNo = ['), appSource.indexOf('if (!time) {', appSource.indexOf('const bareYesNo = [')))
-  assert.ok(guard.includes("say(L('addMedNotUnderstood'))"), 'a bare answer must be treated as not-understood, not stored')
+  // Fix pass 8: the guard returns false now — finalize speaks the
+  // sorry (after the one retry) instead of the handler speaking it.
+  assert.ok(guard.includes('return false'), 'a bare answer must be treated as not-understood, not stored')
+  assert.equal((guard.match(/setPendingMed/g) || []).length, 0, 'a bare answer must never become a pending medicine')
 })
 
 test('Mood negation: English filler widening ("not at all well" etc.)', () => {
