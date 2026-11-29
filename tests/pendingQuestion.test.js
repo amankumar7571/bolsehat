@@ -9,8 +9,8 @@ const CRO = { id: 'u1', name: 'Crocin', time: '09:00' };
 
 test('pending dose is re-asked in the target language', () => {
   const state = { ...emptyState, pendingDose: BP };
-  assert.strictEqual(pendingQuestionText(state, 'hi'), "आपने कहा — बीपी की गोली ले ली है। क्या यह सही है? हाँ या नहीं बोलिए।");
-  assert.strictEqual(pendingQuestionText(state, 'en'), "You said — you took BP tablet. Is that correct? Say yes or no.");
+  assert.strictEqual(pendingQuestionText(state, 'hi'), "आपने कहा — बीपी की गोली (नमूना) ले ली है। क्या यह सही है? हाँ या नहीं बोलिए।");
+  assert.strictEqual(pendingQuestionText(state, 'en'), "You said — you took BP tablet (demo). Is that correct? Say yes or no.");
 });
 
 test('pending symptom with since and severity', () => {
@@ -54,8 +54,8 @@ test('pending delete', () => {
 
 test('awaiting dose choice lists remaining medicines', () => {
   const state = { ...emptyState, awaitingDoseChoice: true, remaining: [BP, DIA] };
-  assert.strictEqual(pendingQuestionText(state, 'en'), "Which medicine did you take — which of BP tablet, Diabetes medicine? Please say the name.");
-  assert.strictEqual(pendingQuestionText(state, 'hi'), "कौन सी दवाई ली — बीपी की गोली, डायबिटीज की दवाई में से कौन सी? कृपया नाम बोलिए।");
+  assert.strictEqual(pendingQuestionText(state, 'en'), "Which medicine did you take — which of BP tablet (demo), Diabetes medicine (demo)? Please say the name.");
+  assert.strictEqual(pendingQuestionText(state, 'hi'), "कौन सी दवाई ली — बीपी की गोली (नमूना), डायबिटीज की दवाई (नमूना) में से कौन सी? कृपया नाम बोलिए।");
 });
 
 test('awaiting dose choice caps the spoken list at 5 names', () => {
@@ -63,11 +63,11 @@ test('awaiting dose choice caps the spoken list at 5 names', () => {
   const state = { ...emptyState, awaitingDoseChoice: true, remaining: six };
   assert.strictEqual(
     pendingQuestionText(state, 'en'),
-    "Which medicine did you take — which of BP tablet, Diabetes medicine, Crocin, Paracetamol, Aspirin, and 1 more? Please say the name.",
+    "Which medicine did you take — which of BP tablet (demo), Diabetes medicine (demo), Crocin, Paracetamol, Aspirin, and 1 more? Please say the name.",
   );
   assert.strictEqual(
     pendingQuestionText(state, 'hi'),
-    "कौन सी दवाई ली — बीपी की गोली, डायबिटीज की दवाई, Crocin, Paracetamol, Aspirin, और 1 दवाइयाँ में से कौन सी? कृपया नाम बोलिए।",
+    "कौन सी दवाई ली — बीपी की गोली (नमूना), डायबिटीज की दवाई (नमूना), Crocin, Paracetamol, Aspirin, और 1 दवाइयाँ में से कौन सी? कृपया नाम बोलिए।",
   );
 });
 

@@ -31,7 +31,7 @@ test('symptom: word boundaries stop false positives', () => {
   const b = parseSymptom('मेरे सिर में दर्द है')
   assert.deepEqual(b.symptoms.map((s) => s.key), ['sir-dard'])
   const c = parseSymptom('पेट में गैस है')
-  assert.equal(c.symptoms.length, 0, 'gas is not pet-dard')
+  assert.deepEqual(c.symptoms.map((s) => s.key), ['gas'], 'gas is its own symptom, not pet-dard')
   const d = parseSymptom('मुझे कमजोरी है')
   assert.equal(d.severity, '', 'कमजोरी must not auto-label हल्का')
   const e = parseSymptom('मुझे बहुत तेज़ बुखार है')

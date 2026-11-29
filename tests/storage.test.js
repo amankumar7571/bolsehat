@@ -163,16 +163,20 @@ test('symptom summary prunes after 90 days; undated summaries are kept', () => {
   assert.equal(pruneSymptom(null), null)
 })
 
-test('legacy alerts without createdAt are stamped so the prune can age them', () => {
+test('legacy alerts without createdAt are stamped 60 days back, not at load time', () => {
   const now = new Date('2026-11-28T12:00:00Z')
   const stamped = stampAlerts([
     { id: '1', kind: 'x', text: 't', time: '08:00', status: 'pending' },
     { id: '2', kind: 'x', text: 't', time: '08:00', status: 'pending', createdAt: '2026-11-01T00:00:00.000Z' },
   ], now)
-  assert.equal(stamped[0].createdAt, '2026-11-28T12:00:00.000Z')
+  // Unknown age means assume old: a fresh 90-day life would over-keep it.
+  assert.equal(stamped[0].createdAt, '2026-09-29T12:00:00.000Z')
   assert.equal(stamped[1].createdAt, '2026-11-01T00:00:00.000Z')
-  // Stamped alerts are now young enough to survive the 90-day prune.
+  // The legacy alert survives the prune today (60 < 90 days old) but is
+  // gone 31 days later — at most 30 more days of life.
   assert.deepEqual(pruneAlerts(stamped).map((a) => a.id), ['1', '2'])
+  const later = new Date('2026-12-29T12:00:00Z')
+  assert.deepEqual(pruneAlerts(stamped, 90, later).map((a) => a.id), ['2'])
   assert.deepEqual(stampAlerts('nope'), [])
 })
 

@@ -21,11 +21,11 @@ const missedHindiFrozen = {
 test('missed-dose alert re-renders in the active language (seed med, 12-hour time)', () => {
   assert.equal(
     alertDisplayText(missedHindiFrozen, 'en', [SEED_BP]),
-    'Missed medicine: BP tablet (8:00 AM) — not taken yet.',
+    'Missed medicine: BP tablet (demo) (8:00 AM) — not taken yet.',
   )
   assert.equal(
     alertDisplayText(missedHindiFrozen, 'hi', [SEED_BP]),
-    'छूटी हुई दवाई: बीपी की गोली (सुबह 8:00 बजे) — अभी तक नहीं ली गई।',
+    'छूटी हुई दवाई: बीपी की गोली (नमूना) (सुबह 8:00 बजे) — अभी तक नहीं ली गई।',
   )
 })
 
@@ -45,7 +45,7 @@ test('missed-dose alert uses a user-added medicine name as entered, in both lang
 test('missed-dose alert for a removed seed medicine still translates by id; removed user medicine falls back to stored text', () => {
   assert.equal(
     alertDisplayText(missedHindiFrozen, 'en', []),
-    'Missed medicine: BP tablet (8:00 AM) — not taken yet.',
+    'Missed medicine: BP tablet (demo) (8:00 AM) — not taken yet.',
   )
   const goneUser = {
     id: 'a3',
