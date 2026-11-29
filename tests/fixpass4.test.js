@@ -76,7 +76,9 @@ test('doseChoiceShowAll exists in both languages and is not the alerts label', (
   assert.ok(STRINGS.en.doseChoiceShowAll.length > 0)
   assert.notEqual(STRINGS.hi.doseChoiceShowAll, STRINGS.hi.alertsShowAll)
   assert.notEqual(STRINGS.en.doseChoiceShowAll, STRINGS.en.alertsShowAll)
-  assert.ok(appSource.includes("L('doseChoiceShowAll')"), 'App.jsx must use the dose-choice label')
+  // Fix pass 15: the dose-choice button lives in DoseSection.jsx now.
+  const doseSource = readFileSync(new URL('../src/components/DoseSection.jsx', import.meta.url), 'utf8')
+  assert.ok(doseSource.includes("L('doseChoiceShowAll')"), 'DoseSection must use the dose-choice label')
   assert.equal(
     (appSource.match(/setShowAllDoseChoice\(true\)\}>\{L\('alertsShowAll'\)\}/g) || []).length,
     0,
