@@ -6,8 +6,9 @@ edit can be clipped without any build error (slide 4 was clipped this
 way once). This check extracts the text of the committed PDF and
 asserts the key claims are present and the footer is on all 8 pages.
 
-Needs ``pdftotext`` and ``pdfinfo`` (poppler-utils — preinstalled on
-GitHub-hosted ubuntu-latest runners).
+Needs ``pdftotext`` and ``pdfinfo`` (poppler-utils — installed by the
+CI test-lint job; on a local machine, ``sudo apt-get install -y
+poppler-utils``). Not preinstalled on the GitHub runner image.
 
 Usage: python3 scripts/check-deck-pdf.py
 """
